@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Long Way Home</title>
+<meta name="claude:search" content="A personal bus-route companion for a journey between Heidelberg and Ketsch, with stop-by-stop facts, trivia, a progress tracker and surprise content. Editorial, bold headlines and yellow accents.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;500;700&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #111;
+    --paper: #fff;
+    --muted: #666;
+    --accent: #ffd400;
+    --line: #e5e5e5;
+    --tag: #111;
+    color-scheme: light;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: "Archivo", Helvetica, Arial, sans-serif;
+    font-size: 17px; line-height: 1.5; min-height: 100vh;
+  }
+  .screen { display: none; padding: 24px 20px 48px; max-width: 560px; margin: 0 auto; }
+  .screen.active { display: block; }
+  .kicker {
+    display: inline-block; background: var(--tag); color: var(--paper);
+    font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+    padding: 4px 8px; margin-bottom: 14px;
+  }
+  h1, h2 { font-family: "Archivo Black", "Arial Black", Impact, sans-serif; line-height: 1.05; letter-spacing: -.01em; margin: 0 0 14px; }
+  h1 { font-size: 42px; }
+  h2 { font-size: 30px; }
+  .dek { color: var(--muted); font-size: 18px; margin: 0 0 28px; }
+  .btn {
+    display: block; width: 100%; text-align: left; background: var(--paper); color: var(--ink);
+    border: 2px solid var(--ink); font: 700 17px "Archivo", Helvetica, Arial, sans-serif;
+    padding: 16px 18px; margin: 0 0 12px; cursor: pointer;
+  }
+  .btn:hover, .btn:focus-visible { background: var(--accent); color: #111; outline: none; }
+  .btn.primary { background: var(--accent); color: #111; }
+  .back { background: none; border: none; color: var(--ink); font: 700 14px "Archivo", sans-serif; text-decoration: underline; padding: 0; margin-bottom: 20px; cursor: pointer; }
+
+  /* Progress tracker */
+  .tracker { position: sticky; top: env(safe-area-inset-top, 0px); background: var(--paper); border-bottom: 2px solid var(--ink); padding: 12px 0 14px; margin: 0 0 18px; z-index: 5; }
+  .tracker-row { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+  .bar { height: 14px; border: 2px solid var(--ink); background: var(--paper); position: relative; margin-bottom: 10px; }
+  .bar-fill { height: 100%; background: var(--accent); width: 0%; transition: width .3s ease; }
+  .tracker-note { font-size: 12px; color: var(--muted); }
+
+  /* Route list */
+  .route { list-style: none; margin: 0; padding: 0 0 0 4px; position: relative; }
+  .route::before { content: ""; position: absolute; left: 10px; top: 14px; bottom: 14px; width: 4px; background: var(--ink); }
+  .stop { position: relative; display: flex; gap: 16px; align-items: flex-start; padding: 12px 0 14px; cursor: pointer; }
+  .stop:hover .stop-name { text-decoration: underline; }
+  .dot { position: relative; z-index: 1; flex: 0 0 14px; width: 14px; height: 14px; margin-top: 6px; border: 3px solid var(--ink); border-radius: 50%; background: var(--paper); }
+  .stop.done .dot { background: var(--ink); }
+  .stop.here .dot { background: var(--accent); transform: scale(1.3); }
+  .stop-name { font-family: "Archivo Black", sans-serif; font-size: 20px; line-height: 1.15; }
+  .stop-meta { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; background: var(--accent); color: #111; padding: 2px 6px; margin-right: 6px; }
+  .here-label { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; background: var(--ink); color: var(--paper); padding: 2px 6px; margin-left: 6px; }
+  .stop.selected .stop-name { background: var(--accent); }
+  .detail { display: none; border-top: 4px solid var(--accent); margin: 12px 0 0; padding: 16px 0 0; }
+  .detail.open { display: block; }
+  .detail h3 { font-family: "Archivo Black", sans-serif; font-size: 22px; margin: 0 0 10px; }
+  .set-here { margin-top: 10px; background: var(--ink); color: var(--paper); border: none; font: 700 13px "Archivo", sans-serif; padding: 8px 12px; cursor: pointer; }
+  .box { border: 2px solid var(--ink); padding: 14px 16px; margin: 0 0 14px; }
+  .box strong { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+  .box ul { margin: 0; padding-left: 18px; }
+  .box li { margin-bottom: 6px; }
+  .todo { color: var(--muted); font-style: italic; }
+  .media { width: 100%; height: auto; display: block; margin: 0 0 14px; }
+
+  /* Map */
+  .map-box { border: 2px solid var(--ink); padding: 12px 14px; margin: 0 0 18px; color: var(--ink); }
+  .map-scroll { max-height: 70vh; overflow: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); }
+  .map-scroll svg { display: block; }
+  .zoom-row { display: flex; gap: 8px; margin: 0 0 10px; }
+  .zoom-btn { background: var(--paper); color: var(--ink); border: 2px solid var(--ink); font: 700 14px "Archivo", sans-serif; padding: 6px 12px; cursor: pointer; }
+  .zoom-btn:hover, .zoom-btn:focus-visible { background: var(--accent); color: #111; outline: none; }
+  .map-scroll text { font-family: "Archivo", sans-serif; }
+  .map-note { font-size: 12px; color: var(--muted); margin: 8px 0 10px; }
+  .map-link { display: inline-block; background: var(--accent); color: #111; font-weight: 700; font-size: 14px; padding: 10px 14px; text-decoration: none; border: 2px solid #111; }
+  #map-info { display: block; margin-top: 16px; }
+  body { background: #fff; }
+  .btn { border-radius: 14px; box-shadow: 0 3px 0 var(--ink); transition: transform .1s, box-shadow .1s; }
+  .btn:active { transform: translateY(3px); box-shadow: none; }
+  .btn.primary { box-shadow: 0 3px 0 #111; }
+  .tracker { border-radius: 0 0 18px 18px; box-shadow: 0 8px 20px rgba(60,40,10,.10); border-bottom: none; }
+  .bar { border-radius: 999px; overflow: hidden; height: 12px; }
+  .bar-fill { border-radius: 999px; }
+  .map-box { border: none; border-radius: 18px; background: #fff; box-shadow: 0 10px 28px rgba(60,40,10,.18); padding: 14px; }
+  .map-scroll { border: 2px solid #111; border-radius: 12px; background: #f4ead2; }
+  .map-link { border-radius: 999px; border: none; box-shadow: 0 2px 0 #111; }
+  .zoom-btn { border-radius: 999px; min-width: 44px; }
+  .box { border-radius: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+  .detail { border-top: none; background: #fff; border-radius: 16px; padding: 14px; margin: 10px 0 4px; box-shadow: 0 0 0 2px var(--accent), 0 8px 18px rgba(60,40,10,.12); }
+  .stop.selected .stop-name { background: var(--accent); border-radius: 6px; padding: 0 4px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 0 0 18px; }
+  .cal-wd { font-size: 11px; font-weight: 700; text-align: center; letter-spacing: .06em; }
+  .cal-day { aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; border: 2px solid var(--ink); border-radius: 10px; font-weight: 700; font-size: 14px; }
+  .cal-day.hol { background: #d7263d; color: #fff; border-color: #d7263d; }
+  .cal-day.evt { background: var(--accent); }
+  .cal-day.clo { border-style: dashed; }
+  .cal-day.today { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .cal-card { border: 2px solid var(--ink); border-radius: 14px; padding: 12px 14px; margin: 0 0 10px; }
+  .cal-card.hol-card { background: #d7263d; color: #fff; border-color: #d7263d; }
+  .cal-card .cal-date { font-family: "Archivo Black", sans-serif; font-size: 17px; display: block; margin-bottom: 4px; }
+  .cal-today { font-family: "Archivo Black", sans-serif; font-size: 22px; margin: 0 0 6px; }
+  .cal-heading { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 8px; }
+  .disclaimer { font-size: 12px; color: var(--muted); margin: 22px 0 0; border-top: 2px solid var(--ink); padding-top: 10px; }
+  #stop-list { display: none; }
+  .note { font-size: 13px; color: var(--muted); margin: 22px 0 0; }
+  footer { margin-top: 40px; font-size: 13px; color: var(--muted); }
+  /* AllTrails-style map: full-width map, floating controls, bottom sheet */
+  .map-box { position: relative; border: none; background: transparent; box-shadow: none; padding: 0; margin: 0 -20px 18px; }
+  .map-scroll { max-height: 62vh; border: none; border-radius: 0; margin: 0; background: #f4ead2; }
+  .map-box .zoom-row { position: absolute; top: 12px; right: 12px; z-index: 4; flex-direction: column; gap: 6px; margin: 0; }
+  .map-box .zoom-btn { min-width: 44px; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.22); font-size: 13px; }
+  #map-info { margin-top: 0; }
+  .sheet { background: #fff; border-radius: 22px 22px 0 0; padding: 22px 20px 20px; margin: -22px 0 0; position: relative; z-index: 3; box-shadow: 0 -8px 24px rgba(0,0,0,.14); }
+  .sheet::before { content: ""; display: block; width: 44px; height: 5px; border-radius: 3px; background: #ccc; margin: -10px auto 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+  .chips span { font-size: 12px; font-weight: 700; background: #111; color: #fff; padding: 5px 10px; border-radius: 999px; }
+  .chips span:first-child { background: #ffd400; color: #111; }
+  .sheet .set-here { width: 100%; background: #ffd400; color: #111; padding: 14px; font-size: 15px; border-radius: 14px; margin-top: 14px; }
+  .sheet .zoom-btn { border-radius: 14px; padding: 12px; }
+  .map-note, .map-link { margin-left: 20px; margin-right: 20px; }
+  .map-link { display: inline-block; margin-top: 12px; }
+  .bday-banner { background: #111; color: #ffd400; font: 400 24px "Archivo Black", "Archivo", sans-serif; text-align: center; padding: 14px 16px; border-radius: 14px; margin: 0 0 18px; letter-spacing: 1px; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+  #bday-fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 60; }
+  .work-card { display: flex; flex-direction: column; gap: 4px; text-align: left; width: 100%; background: #fff; border: 2px solid #111; border-radius: 14px; padding: 14px; margin: 0 0 10px; font: 400 15px "Archivo", sans-serif; color: #111; cursor: pointer; }
+  .work-card.on { background: #ffd400; }
+  .work-card strong { font-size: 17px; }
+  .work-tag { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+  .work-detail { margin-top: 14px; }
+  .work-detail h3 { font: 400 22px "Archivo Black", "Archivo", sans-serif; margin: 0 0 10px; }
+  .work-step { display: flex; gap: 12px; padding: 12px 0; border-top: 2px solid #111; }
+  .work-num { flex: 0 0 30px; height: 30px; border-radius: 50%; background: #111; color: #ffd400; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .work-meta { font-size: 14px; margin-top: 4px; }
+  .work-meta span { font-weight: 700; }
+  .work-note { font-size: 13px; color: #444; margin-top: 4px; }
+  .work-sources { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; font-size: 14px; }
+  .work-sources a { color: #111; }
+  .work-disclaimer { font-size: 12px; color: #666; margin-top: 14px; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     CONTENT: add stops, facts, lines and GIFs in DATA below.
+     "min" and "km" are cumulative from Bismarckplatz (the start).
+     Times and distances are ESTIMATES until checked against the timetable.
+     ============================================================ -->
+<script>
+const DATA = {
+  // Geographic order, campus to Ketsch.
+  stops: [
+    { name: "Bismarckplatz", tag: "Start", min: 0, km: 0, note: "Board bus 33 here (or tram 21).", facts: [], lines: [], media: [] },
+    { name: "Seegarten", tag: "Bus 33", min: 2, km: 0.3, note: "Bus 33 stop.", facts: [], lines: [], media: [] },
+    { name: "Stadtbücherei", tag: "Bus 33", min: 4, km: 0.6, note: "Bus 33 stop.", facts: [], lines: [], media: [] },
+    { name: "HD Hauptbahnhof", tag: "Change", min: 7, km: 1.8, note: "Get off bus 33 and board the 717 toward Ketsch.", facts: [], lines: [], media: [] },
+    { name: "Montpellierbrücke", tag: "717", min: 10, km: 2.5, note: "717 stop, on the way to Ketsch.", facts: [], lines: [], media: [] },
+    { name: "SNP dome (hip)", tag: "717", min: 13, km: 4.5, note: "717 stop.", facts: [], lines: [], media: [] },
+    { name: "Pleikartsförsterhof", tag: "717", min: 16, km: 6, note: "717 stop.", facts: [], lines: [], media: [] },
+    { name: "Kirchheim Grasweg", tag: "717", min: 19, km: 7, note: "717 stop.", facts: [], lines: [], media: [] },
+    { name: "Kurpfalzhof", tag: "717", min: 22, km: 8.5, note: "717 stop.", facts: [], lines: [], media: [] },
+    { name: "Hardtwaldring", tag: "717", min: 25, km: 10, note: "717 stop, Oftersheim.", facts: [], lines: [], media: [] },
+    { name: "Wiesenstraße", tag: "717", min: 28, km: 11, note: "717 stop, Oftersheim.", facts: [], lines: [], media: [] },
+    { name: "Rathaus", tag: "717", min: 31, km: 11.5, note: "717 stop, Oftersheim.", facts: [], lines: [], media: [] },
+    { name: "Lessingstraße", tag: "717", min: 33, km: 12, note: "717 stop, Oftersheim.", facts: [], lines: [], media: [] },
+    { name: "Bahnhof, Oftersheim", tag: "717", min: 36, km: 13.5, note: "717 stop.", facts: [], lines: [], media: [] },
+    { name: "Markgrafenstraße", tag: "717", min: 39, km: 16, note: "717 stop, Schwetzingen.", facts: [], lines: [], media: [] },
+    { name: "Schlossplatz", tag: "717", min: 41, km: 16.5, note: "717 stop, Schwetzingen.", facts: [], lines: [], media: [] },
+    { name: "Bahnhof, Schwetzingen", tag: "717", min: 44, km: 17, note: "717 stop.", facts: [], lines: [], media: [] },
+    { name: "Bismarckstraße", tag: "717", min: 47, km: 17.5, note: "717 stop, Schwetzingen.", facts: [], lines: [], media: [] },
+    { name: "Krankenh./Zähringerstraße", tag: "717", min: 49, km: 18, note: "717 stop, Schwetzingen.", facts: [], lines: [], media: [] },
+    { name: "Stadion, Schwetzingen", tag: "717", min: 52, km: 18.5, note: "717 stop.", facts: [], lines: [], media: [] },
+    { name: "Waldsportplatz, Ketsch", tag: "717", min: 55, km: 20, note: "717 stop, Ketsch.", facts: [], lines: [], media: [] },
+    { name: "Bahnhof, Ketsch", tag: "717", min: 58, km: 21.5, note: "717 stop, Ketsch.", facts: [], lines: [], media: [] },
+    { name: "Schillerplatz, Ketsch", tag: "End", min: 61, km: 22.5, note: "Her usual stop in Ketsch.", facts: [], lines: [], media: [] }
+  ]
+};
+// Travel directions. The list is always in geographic order; the return trip is the same list reversed.
+const DIRECTIONS = {
+  toKetsch: { label: "Going home", list: DATA.stops, startIndex: 0 },
+  toUni:    { label: "Going to the university", list: DATA.stops.slice().reverse(), startIndex: 0 }
+};
+// Approximate map positions, taken from the Google Maps screenshot as (x, y) pixels.
+// Only the relative layout matters. Edit a pair to move a stop.
+const GEO = {
+  "Bismarckplatz": [760, 640],
+  "Seegarten": [750, 650],
+  "Stadtbücherei": [742, 660],
+  "HD Hauptbahnhof": [730, 670],
+  "Montpellierbrücke": [700, 690],
+  "SNP dome (hip)": [680, 720],
+  "Pleikartsförsterhof": [650, 740],
+  "Kirchheim Grasweg": [630, 760],
+  "Kurpfalzhof": [610, 775],
+  "Hardtwaldring": [560, 790],
+  "Wiesenstraße": [530, 790],
+  "Rathaus": [510, 790],
+  "Lessingstraße": [500, 788],
+  "Bahnhof, Oftersheim": [455, 790],
+  "Markgrafenstraße": [410, 745],
+  "Schlossplatz": [385, 730],
+  "Bahnhof, Schwetzingen": [370, 720],
+  "Bismarckstraße": [360, 735],
+  "Krankenh./Zähringerstraße": [340, 728],
+  "Stadion, Schwetzingen": [300, 745],
+  "Waldsportplatz, Ketsch": [240, 765],
+  "Bahnhof, Ketsch": [210, 775],
+  "Schillerplatz, Ketsch": [190, 790]
+};
+// Facts per stop. Each tap on a stop shows the next fact, cycling through the list.
+const FACTS = {
+  "HD Hauptbahnhof": [
+    "Heidelberg's South Asia Institute, founded in 1962 at the university, is one of Europe's leading centres for the study of India and the region.",
+    "In 2024 the Neckar reached one of the highest water levels ever recorded in Heidelberg.",
+    "Heidelberg-trained chemist Radhikaram Dhekial Phookan, from Assam, studied at the university's chemistry institute from 1886 to 1895.",
+    "Jawaharlal Nehru's first visit to Germany included Heidelberg.",
+    "Material from Heidelberg was used at the first cement factory of the Württemberg Templer settlers in Palestine.",
+    "'Alt Heidelberg' started as an 1898 novel and became one of the most-performed plays in Germany in the first half of the 20th century.",
+    "'A Heidelberg Romance' (Heidelberger Romanze) is a 1951 West German film starring Liselotte Pulver."
+  ],
+  "Montpellierbrücke": [
+    "The Montpellierbrücke was built by the city between 1974 and 1976, and it has carried some of Heidelberg's busiest traffic ever since.",
+    "Between 2023 and 2026 the bridge was rebuilt to last another 25 years, with over 100 defects fixed while traffic kept running.",
+    "Creator Bruno Heller named Patrick Jane's daughter Charlotte after two films written by his father, Lukas Heller.",
+    "Simon Baker chose Patrick Jane's car himself, wanting something a little out of the ordinary.",
+    "The tea Patrick Jane drinks in The Mentalist is lapsang souchong, a Chinese black tea.",
+    "Simon Baker was born in Launceston, Tasmania, and spent part of his childhood in New Guinea.",
+    "Simon Baker was nominated for a Golden Globe for The Guardian in 2002 and for The Mentalist in 2010.",
+    "Simon Baker's first notable role was opposite his real-life wife, Rebecca Rigg, in the soap E Street.",
+    "As a teen, Simon Baker competed at state level in surfing and water polo.",
+    "Simon Baker has a star on the Hollywood Walk of Fame, awarded in 2013."
+  ],
+  "Bismarckplatz": [
+    "The square is named after Otto von Bismarck, the first chancellor of the German Empire.",
+    "Since 1 December 2026, Heidelberg's cat protection ordinance requires free-roaming cats to be neutered from five months of age.",
+    "In 2021, 16.7 million cats lived in 26% of German households, according to the pet industry association IVH.",
+    "Germany has no separate cat tax, unlike the dog tax.",
+    "The largest known Neckar flood was in October 1824, and flood marks from it survive in Heidelberg."
+  ],
+  "Schlossplatz": [
+    "Schwetzingen was the summer residence of the Electors Palatine, and its palace is one of Germany's best-known Baroque palaces.",
+    "Elector Karl Theodor began building the palace in 1748, and it grew into a court centre for music and theatre.",
+    "In the 18th century Schwetzingen was known as the 'Court of the Muses', and Mozart praised its court music on each of his visits.",
+    "Astronomer Christian Mayer ran an observatory at the palace from 1763 to 1776.",
+    "In 1720 Schwetzingen became the summer residence, and a straight mulberry avenue was built from Heidelberg to the palace.",
+    "The first Schwetzingen asparagus festival was held in 1904.",
+    "Schwetzingen's asparagus season traditionally ends around St John's Day, on 24 June.",
+    "The palace grounds include a mosque, which is often described as the oldest in Germany, although it is not in use for worship.",
+    "Schwetzingen is famous for its white asparagus, which has earned it the nickname 'asparagus town'."
+  ],
+  "Schillerplatz, Ketsch": [
+    "Ketsch was first mentioned in a document from 1150, when it belonged to the Maulbronn monastery.",
+    "In 1329 Ketsch was sold to the Prince-Bishopric of Speyer.",
+    "Ketsch has been part of the regional drinking water association ZWK since 1965.",
+    "Modern Family, Season 2 'The Old Wagon': Claire says, \"Look at them: A minute ago they were babies, and now they're driving, and soon we'll all be dead.\"",
+    "Modern Family, Season 4 'Party Crasher': Jay says, \"That's the whole point of a surprise party: you take somebody you really love and you play 'em like a fool.\""
+  ],
+  "Bahnhof, Ketsch": [
+    "Ketsch lies on the Bertha Benz Memorial Route, which follows the path of the first long-distance car journey in 1888.",
+    "Ketsch's football club is SpVgg 06 Ketsch.",
+    "In June 1999 floodwater covered the Breitwiesen fields south of Ketsch.",
+    "The Good Place, Season 2 'The Burrito': Shawn says, \"Fair is the stupidest word humans ever invented, except for staycation.\"",
+    "The Oktoberfest parade has been held every year since 1850."
+  ],
+  "Bahnhof, Oftersheim": [
+    "Oftersheim is known for asparagus and strawberries, which are grown locally.",
+    "The town was first documented over 1,250 years ago, in a gift deed to the Lorsch monastery.",
+    "In February 2026, Alexandria Ocasio-Cortez spoke on a panel about populism at the Munich Security Conference.",
+    "Before Berlin's September 2026 state election, Die Linke sent a delegation to New York to meet advisers to Mayor Zohran Mamdani, and lead candidate Eralp said the two sides had 'exchanged a lot of ideas'.",
+    "Ela Bhatt, founder of SEWA, in an interview: \"What we really are looking for is self reliance and that is how we should measure success.\""
+  ],
+  "Rathaus": [
+    "Oftersheim lies about 8 km south-west of Heidelberg.",
+    "The word 'Döner' comes from Turkish and means 'turning', describing meat that turns on a vertical spit.",
+    "The Döner kebab sandwich is widely credited to Kadir Nurman, who sold it from a stall at Berlin's Zoo station in 1972, although that claim is disputed.",
+    "Döner in bread already existed in Turkey in the mid-1960s, but it never became as popular there as in Germany.",
+    "Germany has around 18,500 döner shops and Turkish restaurants, and Berlin alone has about 1,600 outlets.",
+    "An EU application to protect 'Döner Kebab' was withdrawn in September 2025."
+  ],
+  "SNP dome (hip)": [
+    "The SNP dome was built in the Heidelberg Innovation Park on the former Patton Barracks, and it opened in 2021.",
+    "The arena holds up to 5,000 spectators and is home to the Rhein-Neckar Löwen handball team.",
+    "It is named after the software company SNP, which gave its name to the hall.",
+    "The Codex Manesse, also called the Great Heidelberg Book of Songs, was added to UNESCO's documentary heritage list in 2023.",
+    "'I Lost My Heart in Heidelberg' is a 1925 German song by Fred Raymond, and it became the theme song of Heidelberg."
+  ],
+  "Kirchheim Grasweg": [
+    "Kirchheim is the largest district of Heidelberg, covering 1,500 hectares.",
+    "Locals affectionately call Kirchheim 'Kerche'.",
+    "Kirchheim was first mentioned in writing in 767, in the Lorsch Codex, under the name 'Chirichheim'.",
+    "Heidelberg Castle was left in ruins after French troops attacked it in 1689 and again in 1693.",
+    "Heidelberg University was founded in 1386 and is one of the oldest universities in Germany."
+  ],
+  "Kurpfalzhof": [
+    "The Kurpfalzhof was built in 1956, and eight farmers were resettled from Kirchheim in 1958.",
+    "Shawarma is usually made with chicken in Syrian cooking, while döner is usually beef, lamb or a mix.",
+    "The word shawarma is said to come from the Turkish 'çevirme', meaning 'turning'.",
+    "Gummy bears were invented in Germany: Hans Riegel, founder of Haribo, created them in 1922.",
+    "Germany has close to 24,000 football clubs affiliated with the German Football Association (DFB).",
+    "The euro has been Germany's currency since 2002."
+  ],
+  "Stadtbücherei": [
+    "The Heidelberg city library traces its origins to a 1904 anecdote about a gifted parcel of books.",
+    "The reading hall officially opened on 21 April 1906.",
+    "The Poststraße building, on former railway land from the old main station, opened on 6 May 1966.",
+    "Astrid Lindgren read to children at the library in 1985.",
+    "The library co-founded the Heidelberger Literaturtage literature festival in 1994.",
+    "Jesse Tyler Ferguson's own coming-out story with his father was written into Mitchell's storyline in Modern Family.",
+    "Only the outside of the Modern Family Dunphy house was real; the interiors were shot on soundstages.",
+    "In 2010 fans started a Facebook petition titled 'Let Cam & Mitchell Kiss'."
+  ],
+  "Seegarten": [
+    "Seegarten is a tram stop in the Bergheim district, served by tram line 21.",
+    "Bergheim was first mentioned in 769 as a Frankish settlement.",
+    "The hospital in Scrubs was filmed at a real hospital, the North Hollywood Medical Center.",
+    "J.D. and Turk's names come from two real medical advisers on Scrubs, Dr. Jonathan Doris and Dr. Jon Turk.",
+    "Zach Braff chose 'Superman' by Lazlo Bane as the theme song of Scrubs.",
+    "Zach Braff improvised 'Eagle!' in season one, and people still shout it at him.",
+    "Sarah Chalke was pregnant with her son during season nine of Scrubs.",
+    "Bill Lawrence, who created Scrubs, appears as the janitor in the season eight finale.",
+    "J.D. and Turk both attended William and Mary, Bill Lawrence's alma mater."
+  ],
+  "Pleikartsförsterhof": [
+    "In 1905 a county road ran from the Pleikartsförsterhof to the Heidelberg–Schwetzingen railway line.",
+    "The Pleikartsförsterhof is a farmstead on Heidelberg's southern edge.",
+    "Currywurst is said to have been invented on 4 September 1949 by Herta Heuwer at her snack stand in Berlin-Charlottenburg, although the claim is disputed.",
+    "Heuwer trademarked the sauce name 'Chillup', a mix of chilli and ketchup, in 1959.",
+    "One account says the sauce was improvised because Heuwer had run out of mustard on a rainy Sunday.",
+    "Konnopke's Imbiss in East Berlin is said to have served the first Currywurst in the GDR in 1960, and it is still family-run.",
+    "Germans are estimated to eat around 800 million Currywurst portions a year."
+  ],
+  "Hardtwaldring": [
+    "The Schwetzinger Hardt is a regional forest protection area of about 3,125 hectares, designated in 2013.",
+    "In 1469 Elector Friedrich I issued shared forest rules for the seven villages around the Hardt.",
+    "About 441 hectares of Oftersheim's land lie within the Schwetzinger Hardt.",
+    "Oftersheim's Hardtwald Nature Dunes are a designated natural monument.",
+    "The palace garden is one of the most important historic landscape gardens in Germany."
+  ],
+  "Bahnhof, Schwetzingen": [
+    "The railway from Heidelberg reached Schwetzingen on 17 July 1873, and it was extended to Speyer on 10 December that year.",
+    "Passenger trains on the Heidelberg–Speyer line through Schwetzingen ended in 1967.",
+    "A tram from Heidelberg ran to Schwetzingen from 1927 until 1938.",
+    "Schwetzingen appears in the 8th century as 'Suezzingen' in the Lorsch monastery's records.",
+    "The Schwetzinger Mozartfest celebrated its 50th anniversary in 2025."
+  ],
+  "Stadion, Schwetzingen": [
+    "The Stadion stop is served by buses 717 and 728.",
+    "SV 98 Schwetzingen, founded in 1898, plays at the stadium on Ketscher Landstraße.",
+    "Fred again.. played the Schwuz club in Berlin on 9 April 2022, as the only act on the bill.",
+    "Michelle Obama, Democratic National Convention, Denver, 2008: \"the only limit to the height of your achievements is the reach of your dreams and your willingness to work for them.\"",
+    "Barack Obama, Iowa caucus victory speech, January 2008: \"Hope is the bedrock of this nation.\""
+  ],
+  "Waldsportplatz, Ketsch": [
+    "Waldsportplatz Ketsch is the home ground of the football club SpVgg 06 Ketsch.",
+    "Ketsch has an outdoor calisthenics facility at the Waldsportplatz, run by the town.",
+    "The Good Place, Season 1 'The Eternal Shriek': Janet says, \"Here's my best approximation of human crying: Baaaaaaahhhhhhhhhhhh!\"",
+    "Modern Family, Season 6: Cameron says, \"I might be coach, but I like to travel first class!\"",
+    "Oktoberfest attracts around six million visitors a year and usually runs from late September to the first Sunday in October."
+  ],
+  "Lessingstraße": [
+    "Schwetzingen's built-up area has fully merged with its southern neighbour, Oftersheim.",
+    "In August 2010, Rizwan and Muazzam Ali Khan, nephews of Nusrat Fateh Ali Khan, made their first appearance in Germany at the Ruhrtriennale in Bochum.",
+    "The Ethnological Museum in Berlin holds a December 1985 video recording of Nusrat Fateh Ali Khan performing with his party during a UK tour.",
+    "Jawaharlal Nehru, 14 August 1947: \"At the stroke of the midnight hour, when the world sleeps, India will awake to life and freedom.\"",
+    "Ela Bhatt, founder of SEWA, in an interview: \"Poverty and violence are not God made, they are man made. Poverty and peace cannot coexist.\""
+  ],
+  "Wiesenstraße": [
+    "Lidl began in 1930 as the fruit wholesaler Lidl & Co. in Heilbronn, and its headquarters are still in Neckarsulm.",
+    "Lidl's first store opened in Ludwigshafen-Mundenheim in 1973.",
+    "Lidl founder Dieter Schwarz did not name the company Schwarz-Markt, because that translates as 'black market'.",
+    "Asparagus was first planted in the palace garden in 1668, on the orders of Elector Karl Ludwig.",
+    "Schwetzingen claims to have the oldest continuously farmed asparagus area in Germany, celebrating 350 years in 2018."
+  ],
+  "Markgrafenstraße": [
+    "Smarties were introduced in Britain in 1937 as 'Chocolate Beans', and the Smarties name was created in 1938.",
+    "Smarties came to Germany in 1962, and a production site in Hamburg opened in 1965.",
+    "German Smarties get their colours only from colouring foods, such as black carrot and safflower.",
+    "The classic four-candle Advent wreath spread across Germany only in the early 20th century.",
+    "Wolfgang Amadeus Mozart, aged seven, performed for the electoral court in Schwetzingen on 18 July 1763."
+  ],
+  "Bismarckstraße": [
+    "Vanillekipferl are Germany's most popular traditional Christmas cookie, according to a survey reported by t-online.",
+    "Spitzbuben, also called Linzer Plätzchen or Hildabrötchen, come from southern Germany.",
+    "Lebkuchen were once trade goods, and the Lebküchner who baked them also made mead and beeswax.",
+    "Nürnberger Lebkuchen is a protected geographical indication.",
+    "Friedrich Schiller also visited Schwetzingen during his time in nearby Mannheim."
+  ],
+  "Krankenh./Zähringerstraße": [
+    "Max Müller, the German scholar of Indian texts who worked at Oxford, never visited India and wrote his major works in English.",
+    "The Württemberg Templer society began settling in Palestine in 1868, and their settlements, known as German colonies, still stand today.",
+    "Munich's Oktoberfest began as a horse race on 17 October 1810, held to celebrate the wedding of Crown Prince Ludwig and Princess Therese of Saxe-Hildburghausen.",
+    "The Munich meadow where Oktoberfest is held is called the Theresienwiese, named after the bride.",
+    "A 'quiet Wiesn' for families was introduced in 2005, with party music only starting after 6 p.m."
+  ]
+};
+
+// German versions of every stop fact. Used when the German toggle is on.
+const FACTS_DE = {
+  "HD Hauptbahnhof": [
+    "Das Südasien-Institut der Universität Heidelberg, 1962 gegründet, ist eines der führenden Zentren Europas für die Erforschung Indiens und der Region.",
+    "Im Jahr 2024 erreichte der Neckar einen der höchsten jemals in Heidelberg gemessenen Pegelstände.",
+    "Der Chemiker Radhikaram Dhekial Phookan aus Assam studierte von 1886 bis 1895 am Chemischen Institut der Universität Heidelberg.",
+    "Jawaharlal Nehrus erster Deutschlandbesuch führte auch nach Heidelberg.",
+    "Material aus Heidelberg wurde bei der ersten Zementfabrik der württembergischen Templer in Palästina verwendet.",
+    "„Alt Heidelberg“ begann als Roman von 1898 und wurde in der ersten Hälfte des 20. Jahrhunderts eines der meistgespielten Theaterstücke Deutschlands.",
+    "„Heidelberger Romanze“ ist ein westdeutscher Film von 1951 mit Liselotte Pulver in der Hauptrolle."
+  ],
+  "Montpellierbrücke": [
+    "Die Montpellierbrücke wurde von der Stadt zwischen 1974 und 1976 gebaut und trägt seitdem einen Großteil des stärksten Verkehrs in Heidelberg.",
+    "Zwischen 2023 und 2026 wurde die Brücke saniert, damit sie weitere 25 Jahre hält; über 100 Mängel wurden behoben, während der Verkehr weiterlief.",
+    "Serienschöpfer Bruno Heller benannte Patrick Janes Tochter Charlotte nach zwei Filmen, die sein Vater Lukas Heller geschrieben hat.",
+    "Simon Baker suchte Patrick Janes Auto selbst aus, weil er etwas Ausgefalleneres wollte.",
+    "Den Tee, den Patrick Jane in The Mentalist trinkt, ist Lapsang Souchong, ein chinesischer Schwarztee.",
+    "Simon Baker wurde in Launceston auf Tasmanien geboren und verbrachte einen Teil seiner Kindheit in Neuguinea.",
+    "Simon Baker wurde 2002 für The Guardian und 2010 für The Mentalist für einen Golden Globe nominiert.",
+    "Simon Bakers erste bekannte Rolle spielte er in der Seifenoper E Street an der Seite seiner echten Ehefrau Rebecca Rigg.",
+    "Als Teenager trat Simon Baker auf Landesebene im Surfen und Wasserball an.",
+    "Simon Baker hat seit 2013 einen Stern auf dem Hollywood Walk of Fame."
+  ],
+  "Bismarckplatz": [
+    "Der Platz ist nach Otto von Bismarck benannt, dem ersten Reichskanzler des Deutschen Kaiserreichs.",
+    "Seit dem 1. Dezember 2026 schreibt die Heidelberger Katzenschutzverordnung vor, dass frei laufende Katzen ab einem Alter von fünf Monaten kastriert werden müssen.",
+    "Laut dem Branchenverband IVH lebten 2021 in 26 % der deutschen Haushalte 16,7 Millionen Katzen.",
+    "In Deutschland gibt es im Unterschied zur Hundesteuer keine eigene Katzensteuer.",
+    "Das größte bekannte Hochwasser des Neckars war im Oktober 1824; Hochwassermarken davon sind in Heidelberg noch erhalten."
+  ],
+  "Schlossplatz": [
+    "Schwetzingen war die Sommerresidenz der Kurfürsten von der Pfalz, und sein Schloss gehört zu den bekanntesten Barockschlössern Deutschlands.",
+    "Kurfürst Karl Theodor begann 1748 mit dem Bau des Schlosses, das sich zu einem höfischen Zentrum für Musik und Theater entwickelte.",
+    "Im 18. Jahrhundert galt Schwetzingen als „Hof der Musen“, und Mozart lobte bei jedem seiner Besuche die Hofmusik.",
+    "Der Astronom Christian Mayer betrieb von 1763 bis 1776 eine Sternwarte im Schloss.",
+    "1720 wurde Schwetzingen Sommerresidenz, und von Heidelberg bis zum Schloss wurde eine gerade Maulbeerallee angelegt.",
+    "Das erste Schwetzinger Spargelfest fand 1904 statt.",
+    "Die Spargelsaison in Schwetzingen endet traditionell um den Johannistag am 24. Juni.",
+    "Zum Schlossgelände gehört eine Moschee, die oft als älteste Deutschlands beschrieben wird, obwohl sie nicht für Gottesdienste genutzt wird.",
+    "Schwetzingen ist für seinen weißen Spargel berühmt, der ihm den Beinamen „Spargelstadt“ eingebracht hat."
+  ],
+  "Schillerplatz, Ketsch": [
+    "Ketsch wurde in einer Urkunde von 1150 erstmals erwähnt, als der Ort zum Kloster Maulbronn gehörte.",
+    "1329 wurde Ketsch an das Hochstift Speyer verkauft.",
+    "Ketsch gehört seit 1965 zum regionalen Trinkwasserverband ZWK.",
+    "Modern Family, Staffel 2 „The Old Wagon“: Claire sagt: „Seht sie an: Eben waren sie noch Babys, und jetzt fahren sie Auto, und bald sind wir alle tot.“",
+    "Modern Family, Staffel 4 „Party Crasher“: Jay sagt: „Das ist der ganze Sinn einer Überraschungsparty: Du nimmst jemanden, den du wirklich liebst, und spielst ihn wie einen Trottel aus.“"
+  ],
+  "Bahnhof, Ketsch": [
+    "Ketsch liegt an der Bertha-Benz-Memorial-Route, die der Strecke der ersten Fernfahrt mit einem Automobil im Jahr 1888 folgt.",
+    "Der Fußballverein von Ketsch ist die SpVgg 06 Ketsch.",
+    "Im Juni 1999 stand das Wasser auf den Breitwiesen südlich von Ketsch.",
+    "The Good Place, Staffel 2 „The Burrito“: Shawn sagt: „Fair ist das dümmste Wort, das Menschen je erfunden haben, abgesehen von Staycation.“",
+    "Der Oktoberfest-Umzug findet seit 1850 jedes Jahr statt."
+  ],
+  "Bahnhof, Oftersheim": [
+    "Oftersheim ist für Spargel und Erdbeeren bekannt, die vor Ort angebaut werden.",
+    "Der Ort wurde vor über 1.250 Jahren erstmals in einer Schenkungsurkunde an das Kloster Lorsch erwähnt.",
+    "Im Februar 2026 sprach Alexandria Ocasio-Cortez bei der Münchner Sicherheitskonferenz in einer Podiumsdiskussion über Populismus.",
+    "Vor der Berliner Wahl im September 2026 schickte die Linke eine Delegation nach New York, um Berater von Bürgermeister Zohran Mamdani zu treffen; Spitzenkandidatin Eralp sagte, beide Seiten hätten „viele Ideen ausgetauscht“.",
+    "Ela Bhatt, Gründerin von SEWA, in einem Interview: „Wir suchen eigentlich nach Selbstständigkeit, und daran sollten wir Erfolg messen.“"
+  ],
+  "Rathaus": [
+    "Oftersheim liegt etwa 8 km südwestlich von Heidelberg.",
+    "Das Wort „Döner“ kommt aus dem Türkischen und bedeutet „drehen“, was das Fleisch am senkrechten Spieß beschreibt.",
+    "Das Döner-Sandwich wird weithin Kadir Nurman zugeschrieben, der es 1972 an einem Stand am Berliner Bahnhof Zoo verkaufte; diese Behauptung ist umstritten.",
+    "Döner im Brot gab es in der Türkei bereits Mitte der 1960er Jahre, doch dort wurde er nie so beliebt wie in Deutschland.",
+    "In Deutschland gibt es rund 18.500 Dönerläden und türkische Restaurants, allein in Berlin etwa 1.600.",
+    "Ein EU-Antrag zum Schutz der Bezeichnung „Döner Kebab“ wurde im September 2025 zurückgezogen."
+  ],
+  "SNP dome (hip)": [
+    "Die SNP Dome wurde im Heidelberger Innovationspark auf dem ehemaligen Patton Barracks gebaut und 2021 eröffnet.",
+    "Die Halle fasst bis zu 5.000 Zuschauer und ist die Heimstätte des Handballvereins Rhein-Neckar Löwen.",
+    "Die Halle ist nach dem Softwareunternehmen SNP benannt, das ihr den Namen gab.",
+    "Die Codex Manesse, auch Große Heidelberger Liederhandschrift genannt, wurde 2023 in das UNESCO-Weltdokumentenerbe aufgenommen.",
+    "„Ich hab mein Herz in Heidelberg verloren“ ist ein deutsches Lied von Fred Raymond aus dem Jahr 1925 und wurde zum Lied der Stadt Heidelberg."
+  ],
+  "Kirchheim Grasweg": [
+    "Kirchheim ist mit 1.500 Hektar der größte Stadtteil Heidelbergs.",
+    "Die Einheimischen nennen Kirchheim liebevoll „Kerche“.",
+    "Kirchheim wurde 767 im Lorscher Codex unter dem Namen „Chirichheim“ erstmals schriftlich erwähnt.",
+    "Das Heidelberger Schloss blieb nach französischen Angriffen 1689 und 1693 als Ruine zurück.",
+    "Die Universität Heidelberg wurde 1386 gegründet und ist eine der ältesten Universitäten Deutschlands."
+  ],
+  "Kurpfalzhof": [
+    "Der Kurpfalzhof wurde 1956 gebaut, und 1958 wurden acht Landwirte aus Kirchheim dorthin umgesiedelt.",
+    "Shawarma wird in der syrischen Küche meist mit Hähnchen zubereitet, Döner dagegen meist mit Rind, Lamm oder einer Mischung.",
+    "Das Wort Shawarma soll vom türkischen „çevirme“ stammen, was „drehen“ bedeutet.",
+    "Gummibärchen wurden in Deutschland erfunden: Hans Riegel, Gründer von Haribo, schuf sie 1922.",
+    "Deutschland hat knapp 24.000 Fußballvereine, die dem Deutschen Fußball-Bund (DFB) angeschlossen sind.",
+    "Der Euro ist seit 2002 die Währung Deutschlands."
+  ],
+  "Stadtbücherei": [
+    "Die Heidelberger Stadtbücherei geht auf eine Anekdote von 1904 über ein geschenktes Bücherpaket zurück.",
+    "Der Lesesaal wurde am 21. April 1906 offiziell eröffnet.",
+    "Das Gebäude in der Poststraße, auf dem früheren Bahngelände des alten Hauptbahnhofs, wurde am 6. Mai 1966 eröffnet.",
+    "Astrid Lindgren las 1985 in der Bibliothek Kindern vor.",
+    "Die Bibliothek hat 1994 das Literaturfestival Heidelberger Literaturtage mitbegründet.",
+    "Jesse Tyler Fergusons eigene Coming-out-Geschichte mit seinem Vater wurde in Modern Family in Mitchells Handlungsstrang übernommen.",
+    "Nur das Äußere des Dunphy-Hauses in Modern Family war echt; die Innenräume wurden im Studio gedreht.",
+    "2010 startete eine Fan-Gruppe auf Facebook eine Petition mit dem Titel „Let Cam & Mitchell Kiss“."
+  ],
+  "Seegarten": [
+    "Seegarten ist eine Straßenbahnhaltestelle im Stadtteil Bergheim und wird von der Linie 21 bedient.",
+    "Bergheim wurde 769 erstmals als fränkische Siedlung erwähnt.",
+    "Das Krankenhaus in Scrubs wurde in einem echten Krankenhaus gedreht, dem North Hollywood Medical Center.",
+    "Die Namen von J.D. und Turk stammen von zwei echten medizinischen Beratern der Serie, Dr. Jonathan Doris und Dr. Jon Turk.",
+    "Zach Braff wählte „Superman“ von Lazlo Bane als Titelsong von Scrubs aus.",
+    "Zach Braff improvisierte in der ersten Staffel ein „Eagle!“, und die Leute rufen es ihm bis heute zu.",
+    "Sarah Chalke war während der neunten Staffel von Scrubs mit ihrem Sohn schwanger.",
+    "Bill Lawrence, der Schöpfer von Scrubs, tritt im Staffelfinale der achten Staffel als Hausmeister auf.",
+    "J.D. und Turk haben beide das William-and-Mary-College besucht, Bill Lawrences Alma Mater."
+  ],
+  "Pleikartsförsterhof": [
+    "1905 führte eine Kreisstraße vom Pleikartsförsterhof zur Bahnlinie Heidelberg–Schwetzingen.",
+    "Der Pleikartsförsterhof ist ein Gehöft am südlichen Rand Heidelbergs.",
+    "Die Currywurst soll am 4. September 1949 von Herta Heuwer an ihrem Imbissstand in Berlin-Charlottenburg erfunden worden sein, auch wenn diese Behauptung umstritten ist.",
+    "Heuwer ließ sich 1959 den Soßennamen „Chillup“ schützen, eine Mischung aus Chili und Ketchup.",
+    "Einer Überlieferung nach wurde die Soße spontan erfunden, weil Heuwer an einem regnerischen Sonntag der Senf ausgegangen war.",
+    "Konnopke's Imbiss in Ost-Berlin soll 1960 die erste Currywurst der DDR verkauft haben; er wird bis heute von der Familie geführt.",
+    "Schätzungen zufolge essen die Deutschen jährlich rund 800 Millionen Portionen Currywurst."
+  ],
+  "Hardtwaldring": [
+    "Die Schwetzinger Hardt ist ein rund 3.125 Hektar großes regionales Waldschutzgebiet, ausgewiesen 2013.",
+    "1469 erließ Kurfürst Friedrich I. gemeinsame Waldordnungen für die sieben Dörfer rund um die Hardt.",
+    "Rund 441 Hektar der Oftersheimer Gemarkung liegen in der Schwetzinger Hardt.",
+    "Die Hardtwald-Dünen in Oftersheim sind ein ausgewiesenes Naturdenkmal.",
+    "Der Schlossgarten ist einer der bedeutendsten historischen Landschaftsgärten in Deutschland."
+  ],
+  "Bahnhof, Schwetzingen": [
+    "Die Bahnlinie von Heidelberg erreichte Schwetzingen am 17. Juli 1873 und wurde im selben Jahr am 10. Dezember bis Speyer verlängert.",
+    "Der Personenverkehr auf der Strecke Heidelberg–Speyer über Schwetzingen endete 1967.",
+    "Von 1927 bis 1938 fuhr eine Straßenbahn von Heidelberg nach Schwetzingen.",
+    "Schwetzingen taucht im 8. Jahrhundert in den Aufzeichnungen des Klosters Lorsch als „Suezzingen“ auf.",
+    "Das Schwetzinger Mozartfest feierte 2025 sein 50-jähriges Jubiläum."
+  ],
+  "Stadion, Schwetzingen": [
+    "Die Haltestelle Stadion wird von den Buslinien 717 und 728 bedient.",
+    "Der SV 98 Schwetzingen, 1898 gegründet, spielt im Stadion an der Ketscher Landstraße.",
+    "Fred again.. spielte am 9. April 2022 im Berliner Club Schwuz, als einziger Act des Abends.",
+    "Michelle Obama, Parteitag der Demokraten, Denver, 2008: „Die einzige Grenze für die Höhe deiner Erfolge ist die Reichweite deiner Träume und deine Bereitschaft, dafür zu arbeiten.“",
+    "Barack Obama, Siegesrede nach den Vorwahlen in Iowa, Januar 2008: „Hoffnung ist das Fundament dieser Nation.“"
+  ],
+  "Waldsportplatz, Ketsch": [
+    "Der Waldsportplatz Ketsch ist das Stadion des Fußballvereins SpVgg 06 Ketsch.",
+    "Am Waldsportplatz gibt es eine von der Gemeinde betriebene Freiluft-Calisthenics-Anlage.",
+    "The Good Place, Staffel 1 „The Eternal Shriek“: Janet sagt: „Hier ist meine beste Annäherung an menschliches Weinen: Baaaaaaahhhhhhhhhhhh!“",
+    "Modern Family, Staffel 6: Cameron sagt: „Ich bin vielleicht Trainer, aber ich reise gern erster Klasse!“",
+    "Das Oktoberfest zieht jährlich rund sechs Millionen Besucher an und findet meist von Ende September bis zum ersten Sonntag im Oktober statt."
+  ],
+  "Lessingstraße": [
+    "Die bebaute Fläche Schwetzingens ist mit dem südlichen Nachbarn Oftersheim vollständig zusammengewachsen.",
+    "Im August 2010 traten Rizwan und Muazzam Ali Khan, Neffen von Nusrat Fateh Ali Khan, beim Ruhrtriennale in Bochum erstmals in Deutschland auf.",
+    "Das Ethnologische Museum in Berlin besitzt eine Videoaufnahme von Nusrat Fateh Ali Khan mit seiner Gruppe bei einer Tournee durch Großbritannien vom Dezember 1985.",
+    "Jawaharlal Nehru, 14. August 1947: „Im Schlag der Mitternachtsstunde, wenn die Welt schläft, wird Indien zu Leben und Freiheit erwachen.“",
+    "Ela Bhatt, Gründerin von SEWA, in einem Interview: „Armut und Gewalt sind nicht von Gott gemacht, sondern von Menschen. Armut und Frieden können nicht nebeneinander bestehen.“"
+  ],
+  "Wiesenstraße": [
+    "Lidl begann 1930 als Obstgroßhändler Lidl & Co. in Heilbronn; der Hauptsitz ist bis heute in Neckarsulm.",
+    "Die erste Lidl-Filiale eröffnete 1973 in Ludwigshafen-Mundenheim.",
+    "Lidl-Gründer Dieter Schwarz nannte das Unternehmen nicht Schwarz-Markt, weil das auf Englisch „black market“ bedeutet.",
+    "Spargel wurde 1668 auf Anordnung von Kurfürst Karl Ludwig erstmals im Schlossgarten gepflanzt.",
+    "Schwetzingen beansprucht, das älteste durchgehend bewirtschaftete Spargelanbaugebiet Deutschlands zu haben, und feierte 2018 350 Jahre."
+  ],
+  "Markgrafenstraße": [
+    "Smarties wurden 1937 in Großbritannien als „Chocolate Beans“ eingeführt; der Name Smarties entstand 1938.",
+    "Smarties kamen 1962 nach Deutschland, und 1965 wurde ein Produktionsstandort in Hamburg eröffnet.",
+    "Deutsche Smarties erhalten ihre Farben nur aus Lebensmittelfarben, etwa aus schwarzer Karotte und Saflor.",
+    "Der klassische Adventskranz mit vier Kerzen verbreitete sich in Deutschland erst im frühen 20. Jahrhundert.",
+    "Der siebenjährige Wolfgang Amadeus Mozart trat am 18. Juli 1763 vor dem kurfürstlichen Hof in Schwetzingen auf."
+  ],
+  "Bismarckstraße": [
+    "Vanillekipferl sind laut einer von t-online berichteten Umfrage Deutschlands beliebtestes traditionelles Weihnachtsgebäck.",
+    "Spitzbuben, auch Linzer Plätzchen oder Hildabrötchen genannt, stammen aus Süddeutschland.",
+    "Lebkuchen waren einst Handelsware, und die Lebküchner, die sie buken, stellten auch Met und Bienenwachs her.",
+    "Nürnberger Lebkuchen ist eine geschützte geografische Angabe.",
+    "Auch Friedrich Schiller besuchte Schwetzingen während seiner Zeit im nahen Mannheim."
+  ],
+  "Krankenh./Zähringerstraße": [
+    "Max Müller, der deutsche Forscher indischer Texte, der in Oxford arbeitete, besuchte Indien nie und schrieb seine wichtigsten Werke auf Englisch.",
+    "Die württembergische Templergesellschaft begann 1868, sich in Palästina anzusiedeln; ihre als Deutsche Kolonien bekannten Siedlungen stehen noch heute.",
+    "Das Münchner Oktoberfest begann 1810 als Pferderennen am 17. Oktober, zur Feier der Hochzeit von Kronprinz Ludwig und Prinzessin Therese von Sachsen-Hildburghausen.",
+    "Die Münchner Wiese, auf der das Oktoberfest stattfindet, heißt Theresienwiese, benannt nach der Braut.",
+    "Seit 2005 gibt es eine „stille Wiesn“ für Familien, bei der die Partymusik erst ab 18 Uhr beginnt."
+  ]
+};
+// Returns the next fact for a stop and stores the position in browser storage (per phone).
+function factBox(name) {
+  const facts = (lang === 'de' && FACTS_DE[name]) || FACTS[name] || [];
+  if (!facts.length) return '';
+  let idx = 0;
+  try { idx = parseInt(localStorage.getItem('fact:' + name), 10) || 0; } catch (e) {}
+  idx = idx % facts.length;
+  try { localStorage.setItem('fact:' + name, String((idx + 1) % facts.length)); } catch (e) {}
+  return `<div class="box"><strong>Fact</strong><p style="margin:0">${facts[idx]}</p></div>`;
+}
+</script>
+
+<main>
+  <!-- Landing page: local calendar -->
+  <section class="screen active" id="s-cal">
+    <div style="display:flex;justify-content:flex-end;margin-bottom:12px"><button class="zoom-btn" id="lang-toggle">DE</button></div>
+    <h1 id="greet"></h1>
+    <p id="greet-sub" style="font-size:18px;margin:0 0 16px"></p>
+    <span class="kicker">Heidelberg &amp; Schwetzingen</span>
+    <div id="cal-root"></div>
+    <button class="btn primary" id="open-route" data-go="s-start">Open my route</button>
+    <p class="disclaimer" id="disc">Dates, public holidays and events were checked on 11 December 2026. Information can change, so please check current details with official sources before relying on them: for public holidays, the Baden-Württemberg state government; for events, the organisers.</p>
+  </section>
+
+  <!-- Screen 1: landing -->
+  <section class="screen" id="s-start">
+    <span class="kicker">Heidelberg ↔ Ketsch</span>
+    <h1>Have you boarded the bus?</h1>
+    <p class="dek">A little guide to the journey, one stop at a time.</p>
+    <button class="btn primary" data-go="s-direction">Yes, I'm on it</button>
+    <button class="btn" data-go="s-direction">Not yet</button>
+  </section>
+
+  <!-- Screen 2: direction -->
+  <section class="screen" id="s-direction">
+    <button class="back" data-go="s-start">← Back</button>
+    <span class="kicker">Which way?</span>
+    <h2>Where are you going?</h2>
+    <button class="btn" data-dir="toKetsch">Going home</button>
+    <button class="btn" data-dir="toUni">Going to the university</button>
+    <button class="btn" onclick="show('s-work'); renderWork();">Going places in Germany</button>
+  </section>
+
+  <!-- Screen 3: route -->
+  <section class="screen" id="s-route">
+    <button class="back" data-go="s-direction">← Change direction</button>
+    <span class="kicker" id="route-kicker">Route</span>
+    <h2 id="route-title">Your route</h2>
+    <div class="map-box">
+      <div class="zoom-row">
+        <button class="zoom-btn" id="zoom-out" aria-label="Zoom out">−</button>
+        <button class="zoom-btn" id="zoom-fit">Fit route</button>
+        <button class="zoom-btn" id="zoom-in" aria-label="Zoom in">+</button>
+      </div>
+      <div class="map-scroll"><div id="route-map"></div></div>
+      <div id="map-info"></div>
+      <p class="map-note">Approximate layout, not to scale. Scroll the map, and tap any stop for its details.</p>
+      <a class="map-link" id="gmaps" target="_blank" rel="noopener">Open this route in Google Maps</a>
+    </div>
+    <div class="tracker">
+      <div class="tracker-row"><span>Time</span><span id="time-text"></span></div>
+      <div class="bar"><div class="bar-fill" id="time-fill"></div></div>
+      <div class="tracker-row"><span>Distance</span><span id="km-text"></span></div>
+      <div class="bar"><div class="bar-fill" id="km-fill"></div></div>
+      <div class="tracker-note">Tap a stop on the map to update the bars. Times and distances are estimates.</div>
+    </div>
+    <ol class="route" id="stop-list"></ol>
+    <p class="note">Tap any stop for its facts, lines and surprises.</p>
+  </section>
+</main>
+
+<footer>Made with Claude.</footer>
+
+  <section class="screen" id="s-work">
+    <button class="back" data-go="s-direction">← Back</button>
+    <span class="kicker">Future prospects in Germany</span>
+    <h2>Pick a pathway</h2>
+    <div id="work-list"></div>
+    <div id="work-detail"></div>
+  </section>
+
+<script>
+  let state = { list: [], here: 0, selected: -1, zoomStep: 0, title: "" };
+  const ZOOMS = [1, 1.6, 2.6, 3.8];
+
+  function show(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
+  document.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => {
+    const d = DIRECTIONS[b.dataset.dir];
+    state.list = d.list;
+    state.here = d.startIndex;
+    state.selected = -1;
+    state.title = d.label;
+    renderRoute();
+    document.getElementById('map-info').innerHTML = '';
+    show('s-route');
+  }));
+
+  // Distance and time covered from the start of the displayed list to index i.
+  function progress(list, i, field) {
+    const total = Math.abs(list[list.length - 1][field] - list[0][field]);
+    const covered = Math.abs(list[i][field] - list[0][field]);
+    return { covered, total, left: total - covered, pct: total ? (covered / total) * 100 : 0 };
+  }
+
+  function renderTracker() {
+    const t = progress(state.list, state.here, 'min');
+    const k = progress(state.list, state.here, 'km');
+    document.getElementById('time-text').textContent =
+      `${Math.round(t.covered)} min done · ${Math.round(t.left)} min left`;
+    document.getElementById('km-text').textContent =
+      `${k.covered.toFixed(1)} km done · ${k.left.toFixed(1)} km left`;
+    document.getElementById('time-fill').style.width = t.pct + '%';
+    document.getElementById('km-fill').style.width = k.pct + '%';
+  }
+
+  function renderBox(label, items, placeholder) {
+    const body = items && items.length
+      ? '<ul>' + items.map(x => `<li>${x}</li>`).join('') + '</ul>'
+      : `<p class="todo">${placeholder}</p>`;
+    return `<div class="box"><strong>${label}</strong>${body}</div>`;
+  }
+
+  function renderMedia(media) {
+    if (!media || !media.length) return '';
+    return media.map(m => `<img class="media" src="${m.src}" alt="${m.alt || ''}">`).join('');
+  }
+
+  function renderRoute() {
+    document.getElementById('route-title').textContent = state.title;
+    document.getElementById('route-kicker').textContent = state.list.length + ' stops';
+    const ol = document.getElementById('stop-list');
+    ol.innerHTML = '';
+    state.list.forEach((s, i) => {
+      const li = document.createElement('li');
+      li.className = 'stop' + (i < state.here ? ' done' : '') + (i === state.here ? ' here' : '') + (i === state.selected ? ' selected' : '');
+      li.innerHTML = `
+        <span class="dot"></span>
+        <div style="flex:1">
+          <div class="stop-name">${s.name}${i === state.here ? '<span class="here-label">You are here</span>' : ''}</div>
+          <div class="stop-meta"><span class="tag">${s.tag}</span>${s.note}</div>
+          <div class="detail${i === state.selected ? ' open' : ''}">
+            <h3>${s.name}</h3>
+            ${''}
+            
+            ${renderMedia(s.media)}
+          </div>
+        </div>`;
+      li.addEventListener('click', (e) => {
+        if (i !== state.selected) { showInfo(i); } else { li.querySelector('.detail').classList.toggle('open'); }
+      });
+      ol.appendChild(li);
+    });
+    renderTracker();
+    renderMap();
+  }
+
+  // Scrolls the list item for a stop into view, centred on screen.
+  function scrollToStop(i) {
+    const card = document.getElementById('map-info');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  // Shows the fact for one stop directly beneath that stop in the list, and marks it on the map.
+  function showInfo(i) {
+    const s = state.list[i];
+    if (!s) return;
+    state.selected = i;
+    state.here = i;
+    state.factHTML = factBox(s.name);
+    renderRoute();
+    scrollToStop(i);
+    const box = document.getElementById('map-info');
+    box.innerHTML = `
+      <div class="sheet">
+        <div class="chips"><span>${s.tag}</span><span>${s.min} min from start</span><span>${s.km} km</span><span>Stop ${i + 1} of ${state.list.length}</span></div>
+        <div class="stop-name" style="margin-bottom:6px">${s.name}</div>
+        <div class="stop-meta" style="margin-bottom:10px">${s.note}</div>
+        ${state.factHTML}
+        
+        ${renderMedia(s.media)}
+        <div style="display:flex;justify-content:space-between;margin-top:12px"><button class="zoom-btn" id="prev-stop" ${i === 0 ? 'disabled' : ''}>← Previous</button><button class="zoom-btn" id="next-stop" ${i === state.list.length - 1 ? 'disabled' : ''}>Next →</button></div>
+      </div>`;
+    const prevBtn = document.getElementById('prev-stop'), nextBtn = document.getElementById('next-stop');
+    if (prevBtn) prevBtn.addEventListener('click', () => showInfo(i - 1));
+    if (nextBtn) nextBtn.addEventListener('click', () => showInfo(i + 1));
+  }
+
+  function setZoom(step) {
+    state.zoomStep = Math.max(0, Math.min(ZOOMS.length - 1, step));
+    renderMap();
+  }
+  document.getElementById('zoom-in').addEventListener('click', () => setZoom(state.zoomStep + 1));
+  document.getElementById('zoom-out').addEventListener('click', () => setZoom(state.zoomStep - 1));
+  document.getElementById('zoom-fit').addEventListener('click', () => setZoom(0));
+
+  function renderMap() {
+    const W = 760;
+    const toXY = (gx, gy) => [(gy - 560) * 2.2 + 60, (800 - gx) * 2.2 + 40];
+    const pts = state.list.map(s => GEO[s.name] ? toXY(GEO[s.name][0], GEO[s.name][1]) : [0, 0]);
+    const H = Math.max(...pts.map(p => p[1])) + 90;
+    const box = document.querySelector('.map-scroll');
+    const fit = Math.min(((box && box.clientWidth) || 320) / W, (window.innerHeight * 0.7) / H);
+    const z = fit * ZOOMS[state.zoomStep];
+    const INK = '#3b2a14', PAPER = '#efe2bf', PAPER_EDGE = '#c4a466';
+    const WATER = '#9fbcbd', WATER_DEEP = '#6f9597', OCHRE = '#dcc38f', GREEN = '#b5c08c', GREEN_DARK = '#6f8350', HILL = '#c7a86f', ROCK = '#8a7050';
+    const SERIF = "'IM Fell English', Georgia, 'Times New Roman', serif";
+    const line = pts.map(p => p.join(',')).join(' ');
+    const tree = (x, y, s) => `<path d="M${x} ${y - 9 * s} L${x - 4.5 * s} ${y} L${x + 4.5 * s} ${y} Z" fill="${GREEN_DARK}" stroke="${INK}" stroke-width="0.8"/><line x1="${x}" y1="${y}" x2="${x}" y2="${y + 3 * s}" stroke="${INK}" stroke-width="1"/>`;
+    const peak = (x, y, h, w) => `<path d="M${x - w} ${y} L${x} ${y - h} L${x + w} ${y} Z" fill="${HILL}" stroke="${INK}" stroke-width="1.2"/><path d="M${x} ${y - h} L${x + w} ${y} L${x + 3} ${y} L${x + 2} ${y - h * 0.5} Z" fill="${ROCK}" opacity="0.6"/>`;
+    const label = (x, y, t, size) => `<text x="${x}" y="${y}" font-size="${size}" font-style="italic" letter-spacing="2" fill="${INK}">${t}</text>`;
+    const caps = (x, y, t, size) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="700" letter-spacing="3" fill="${INK}">${t}</text>`;
+    let svg = `<svg width="${Math.round(W * z)}" height="${Math.round(H * z)}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Approximate route map" font-family="${SERIF}">`;
+    // Parchment with a darker vignette at the edges.
+    svg += `<defs><radialGradient id="vig" cx="50%" cy="45%" r="75%"><stop offset="55%" stop-color="${PAPER}"/><stop offset="100%" stop-color="${PAPER_EDGE}"/></radialGradient></defs>`;
+    svg += `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#vig)"/>`;
+    // Soft colour washes for land, as on painted fantasy maps.
+    svg += `<ellipse cx="170" cy="520" rx="210" ry="250" fill="${OCHRE}" opacity="0.35"/>`;
+    svg += `<ellipse cx="600" cy="700" rx="170" ry="270" fill="${GREEN}" opacity="0.3"/>`;
+    svg += `<ellipse cx="300" cy="1160" rx="260" ry="230" fill="${OCHRE}" opacity="0.25"/>`;
+    // Odenwald range in the west, and the Königstuhl above Heidelberg.
+    [[52, 352, 48, 26], [96, 340, 60, 30], [146, 358, 42, 24], [182, 372, 34, 20]].forEach(([x, y, h, w]) => { svg += peak(x, y, h, w); });
+    svg += label(54, 400, 'Odenwald', 13);
+    svg += peak(330, 74, 38, 26);
+    svg += label(298, 58, 'Königstuhl', 11);
+    // The Neckar, with a bridge at the old town.
+    const neck = 'M -10 100 C 120 118, 210 86, 300 100 S 520 150, 780 118';
+    svg += `<path d="${neck}" fill="none" stroke="${WATER}" stroke-width="20" stroke-linecap="round"/>`;
+    svg += `<path d="${neck}" fill="none" stroke="${WATER_DEEP}" stroke-width="1.5" stroke-dasharray="10 8" opacity="0.7"/>`;
+    svg += `<rect x="256" y="86" width="12" height="28" fill="${PAPER}" stroke="${INK}" stroke-width="1.5"/><line x1="262" y1="86" x2="262" y2="114" stroke="${INK}" stroke-width="1"/>`;
+    svg += label(176, 136, 'Karl-Theodor-Brücke', 10);
+    // The Rhine on the west side.
+    svg += `<path d="M 30 420 C 60 520, 40 620, 66 720 S 60 900, 100 1010 S 120 1160, 150 1260" fill="none" stroke="${WATER}" stroke-width="16" stroke-linecap="round"/>`;
+    svg += `<ellipse cx="150" cy="1280" rx="18" ry="30" fill="${GREEN}" stroke="${INK}" stroke-width="1.2"/>`;
+    svg += label(92, 1326, 'Ketscher Rheininsel', 10);
+    // Heidelberg castle.
+    svg += `<g transform="translate(132,150)" stroke="${INK}" stroke-width="1.5" fill="${PAPER}"><rect x="0" y="10" width="34" height="18"/><rect x="4" y="0" width="8" height="10"/><rect x="22" y="2" width="8" height="8"/></g>`;
+    svg += label(128, 144, 'Heidelberg Castle', 11);
+    svg += caps(40, 76, 'HEIDELBERG', 14);
+    // Schwetzinger Hardt: a forest with trees scattered naturally inside an oval.
+    svg += `<ellipse cx="470" cy="560" rx="120" ry="62" fill="${GREEN}" opacity="0.35"/>`;
+    for (let k = 1; k <= 90; k++) {
+      const r = Math.sqrt(k / 90) * 0.92, a = k * 2.39996;
+      svg += tree(470 + 120 * r * Math.cos(a), 560 + 62 * r * Math.sin(a), 0.9);
+    }
+    svg += label(330, 648, 'Schwetzinger Hardt', 12);
+    // Hardtwald Dunes near Oftersheim.
+    svg += `<path d="M 70 860 q 10 -10 20 0 t 20 0 t 20 0 t 20 0" fill="none" stroke="${INK}" stroke-width="1.5"/>`;
+    svg += label(60, 846, 'Hardtwald Dunes', 10);
+    // Schwetzingen palace and its mosque.
+    svg += `<g transform="translate(296,902)" stroke="${INK}" stroke-width="1.5" fill="${PAPER}"><rect x="0" y="16" width="64" height="22"/><rect x="18" y="4" width="28" height="14"/><polygon points="18,4 32,-10 46,4"/><rect x="28" y="26" width="8" height="12" fill="${INK}"/></g>`;
+    svg += label(280, 890, 'Schwetzingen Palace', 11);
+    svg += `<g stroke="${INK}" stroke-width="1.5" fill="${PAPER}"><path d="M 224 930 A 14 14 0 0 1 252 930 Z"/><rect x="236" y="914" width="4" height="16"/></g>`;
+    svg += label(214, 956, 'Palace Mosque', 10);
+    // Region names, placed away from the stops.
+    svg += caps(40, 806, 'OFTERSHEIM', 11);
+    svg += caps(40, 1000, 'SCHWETZINGEN', 11);
+    svg += caps(40, 1392, 'KETSCH', 11);
+    // Extra detail for the open parts of the map: hills, villages, a lake, woods, roads and region names.
+    const hill = (x, y, w) => `<path d="M${x - w} ${y} Q${x} ${y - w * 0.9} ${x + w} ${y}" fill="none" stroke="${INK}" stroke-width="1.2"/>`
+      + [0.3, 0.6].map(t => `<line x1="${x - w * 0.8 + w * 1.4 * t}" y1="${y + 3}" x2="${x - w * 0.6 + w * 1.4 * t}" y2="${y + 8}" stroke="${INK}" stroke-width="0.8" opacity="0.7"/>`).join('');
+    const house = (x, y) => `<g stroke="${INK}" stroke-width="1.1" fill="${PAPER}"><rect x="${x}" y="${y}" width="9" height="7"/><path d="M${x - 1} ${y} L${x + 4.5} ${y - 5} L${x + 10} ${y} Z"/></g>`;
+    const village = (x, y) => house(x, y) + house(x + 12, y + 4) + house(x - 10, y + 6)
+      + `<g stroke="${INK}" stroke-width="1.1" fill="${PAPER}"><rect x="${x + 22}" y="${y - 4}" width="6" height="11"/><path d="M${x + 21} ${y - 4} L${x + 25} ${y - 13} L${x + 29} ${y - 4} Z"/></g>`;
+    const lake = (x, y, rx, ry) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${WATER}" opacity="0.5" stroke="${INK}" stroke-width="1"/>`
+      + [-0.4, 0, 0.4].map(t => `<path d="M${x + rx * t - 8} ${y + ry * (t + 0.3)} q4 -3 8 0 t8 0" fill="none" stroke="${INK}" stroke-width="0.7" opacity="0.6"/>`).join('');
+    const wood = (cx, cy, rx, ry, n) => {
+      let o = `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${GREEN}" opacity="0.3"/>`;
+      for (let k = 1; k <= n; k++) { const r = Math.sqrt(k / n) * 0.9, a = k * 2.39996; o += tree(cx + rx * r * Math.cos(a), cy + ry * r * Math.sin(a), 0.85); }
+      return o;
+    };
+    const road = d => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="1" stroke-dasharray="2 4" opacity="0.5"/>`;
+    // Contour rings around the Königstuhl.
+    svg += `<ellipse cx="330" cy="84" rx="58" ry="30" fill="none" stroke="${INK}" stroke-width="0.7" stroke-dasharray="5 4" opacity="0.5"/>`;
+    svg += `<ellipse cx="330" cy="84" rx="92" ry="48" fill="none" stroke="${INK}" stroke-width="0.7" stroke-dasharray="5 4" opacity="0.35"/>`;
+    // Hills.
+    [[560, 180, 26], [606, 206, 20], [650, 250, 24], [700, 330, 30], [600, 760, 26], [664, 840, 24], [600, 1110, 28], [650, 1138, 22], [120, 870, 26], [90, 1120, 30]]
+      .forEach(([x, y, w]) => { svg += hill(x, y, w); });
+    // Roads between villages.
+    svg += road('M118 470 Q170 600 196 760') + road('M196 760 Q150 900 104 1010') + road('M600 300 Q640 480 636 700') + road('M636 700 Q620 860 604 980');
+    // Villages.
+    [[118, 470], [196, 760], [104, 1010], [226, 1190], [600, 300], [636, 700], [604, 980], [650, 1190]].forEach(([x, y]) => { svg += village(x, y); });
+    // A lake and some small woods.
+    svg += lake(650, 500, 36, 18);
+    svg += wood(150, 600, 50, 40, 30) + wood(640, 1050, 40, 30, 22) + wood(300, 1250, 40, 26, 20);
+    // Region names, in the same small italic as the other labels.
+    svg += label(540, 120, 'Kurpfalz', 12) + label(300, 430, 'Bergstraße', 12) + label(560, 1250, 'Rheinwiesen', 11);
+
+    // More life in the open areas: fields, hamlets and a wood.
+    const fieldPatch = (x, y, w, h, n) => {
+      let o = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="rgba(92,64,28,0.12)" stroke="${INK}" stroke-width="0.8"/>`;
+      for (let k = 1; k <= n; k++) { const yy = y + h * k / (n + 1); o += `<line x1="${x}" y1="${yy}" x2="${x + w}" y2="${yy}" stroke="${INK}" stroke-width="0.6" opacity="0.45"/>`; }
+      return o;
+    };
+    [[190, 470, 80, 44, 4], [560, 1290, 90, 30, 3]].forEach(([x, y, w, h, n]) => { svg += fieldPatch(x, y, w, h, n); });
+    [[230, 620], [680, 1020], [60, 1200]].forEach(([x, y]) => { svg += village(x, y); });
+    svg += wood(700, 600, 30, 40, 16);
+
+    // Ornate compass rose.
+    svg += `<g transform="translate(690,80)"><circle r="40" fill="${PAPER}" stroke="${INK}" stroke-width="1.5"/><circle r="32" fill="none" stroke="${INK}" stroke-width="0.8"/><polygon points="0,-36 6,0 0,36 -6,0" fill="${INK}"/><polygon points="-36,0 0,-6 36,0 0,6" fill="${INK}" opacity="0.5"/><polygon points="-22,-22 0,-6 22,-22 6,0 22,22 0,6 -22,22 -6,0" fill="none" stroke="${INK}" stroke-width="0.8"/><text x="-5" y="-46" font-size="14" font-weight="700" fill="${INK}">N</text></g>`;
+    // Route, with a soft shadow beneath it.
+    svg += `<polyline points="${line}" fill="none" stroke="#fffaf0" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>`;
+    svg += `<polyline points="${line}" fill="none" stroke="${INK}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    state.list.forEach((s, i) => {
+      const [x, y] = pts[i];
+      const done = i < state.here, here = i === state.here, sel = i === state.selected;
+      const fill = here ? '#ffd400' : (done ? INK : PAPER);
+      if (sel) svg += `<circle cx="${x}" cy="${y}" r="14" fill="none" stroke="#ffd400" stroke-width="5" data-idx="${i}" style="cursor:pointer"/>`;
+      svg += `<circle cx="${x}" cy="${y}" r="${here ? 8 : 6}" fill="${fill}" stroke="${INK}" stroke-width="2.5" data-idx="${i}" style="cursor:pointer"/>`;
+      svg += `<text x="${x + 16}" y="${y + 5}" font-size="13" font-weight="${sel || here ? 700 : 400}" fill="${INK}" stroke="${PAPER}" stroke-width="4" paint-order="stroke" data-idx="${i}" style="cursor:pointer">${s.name}${here ? ' ← you are here' : ''}</text>`;
+    });
+
+    // Painted frame: a heavy outer border and a thin inner rule.
+    svg += `<rect x="8" y="8" width="${W - 16}" height="${H - 16}" fill="none" stroke="${INK}" stroke-width="6"/>`;
+    svg += `<rect x="20" y="20" width="${W - 40}" height="${H - 40}" fill="none" stroke="${INK}" stroke-width="1.2"/>`;
+    svg += '</svg>';
+    document.getElementById('route-map').innerHTML = svg;
+    if (state.zoomStep > 0 && state.selected >= 0 && box) {
+      const [sx, sy] = pts[state.selected];
+      box.scrollLeft = sx * z - box.clientWidth / 2;
+      box.scrollTop = sy * z - box.clientHeight / 2;
+    }
+    document.querySelectorAll('#route-map [data-idx]').forEach(el => {
+      el.addEventListener('click', () => showInfo(parseInt(el.dataset.idx, 10)));
+    });
+    document.getElementById('gmaps').href = 'https://www.google.com/maps/dir/' + state.list.map(s => encodeURIComponent(s.name + ', Germany')).join('/');
+  }
+
+  function renderMapPrev() {
+    const W = 760;
+    const toXY = (gx, gy) => [(gy - 560) * 2.2 + 60, (800 - gx) * 2.2 + 40];
+    const pts = state.list.map(s => GEO[s.name] ? toXY(GEO[s.name][0], GEO[s.name][1]) : [0, 0]);
+    const H = Math.max(...pts.map(p => p[1])) + 90;
+    const box = document.querySelector('.map-scroll');
+    const fit = Math.min(((box && box.clientWidth) || 320) / W, 460 / H);
+    const z = fit * ZOOMS[state.zoomStep];
+    const INK = '#2b1d0e', PAPER = '#f4ead2', WATER = '#c9d6d2';
+    const SERIF = "'IM Fell English', Georgia, 'Times New Roman', serif";
+    const line = pts.map(p => p.join(',')).join(' ');
+    const tree = (x, y) => `<path d="M${x} ${y - 10} L${x - 5} ${y} L${x + 5} ${y} Z" fill="none" stroke="${INK}" stroke-width="1.2"/><line x1="${x}" y1="${y}" x2="${x}" y2="${y + 4}" stroke="${INK}" stroke-width="1.2"/>`;
+    const label = (x, y, t, size) => `<text x="${x}" y="${y}" font-size="${size}" font-style="italic" letter-spacing="2" fill="${INK}">${t}</text>`;
+    let svg = `<svg width="${Math.round(W * z)}" height="${Math.round(H * z)}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Approximate route map" font-family="${SERIF}">`;
+    // Parchment with a double border, in the style of printed fantasy maps.
+    svg += `<rect x="0" y="0" width="${W}" height="${H}" fill="${PAPER}"/>`;
+    svg += `<rect x="12" y="12" width="${W - 24}" height="${H - 24}" fill="none" stroke="${INK}" stroke-width="3"/>`;
+    svg += `<rect x="20" y="20" width="${W - 40}" height="${H - 40}" fill="none" stroke="${INK}" stroke-width="1"/>`;
+    // Rivers: the Neckar past Heidelberg, and the Rhine west of Ketsch.
+    svg += `<path d="M -10 150 C 120 175, 200 105, 310 150 S 520 215, 780 150" fill="none" stroke="${WATER}" stroke-width="18" stroke-linecap="round"/>`;
+    svg += `<path d="M -10 150 C 120 175, 200 105, 310 150 S 520 215, 780 150" fill="none" stroke="${INK}" stroke-width="1" stroke-dasharray="6 6" opacity="0.5"/>`;
+    svg += `<path d="M 26 430 C 46 520, 30 620, 62 720 S 60 900, 96 1010" fill="none" stroke="${WATER}" stroke-width="14" stroke-linecap="round"/>`;
+    // Odenwald hills
+    [[44, 334, 30], [86, 322, 36], [124, 340, 26]].forEach(([x, y, h]) => {
+      svg += `<path d="M${x - 22} ${y} L${x} ${y - h} L${x + 22} ${y}" fill="${PAPER}" stroke="${INK}" stroke-width="1.5"/><line x1="${x}" y1="${y - h}" x2="${x + 9}" y2="${y}" stroke="${INK}" stroke-width="1"/>`;
+    });
+    svg += label(34, 372, 'Odenwald', 12);
+    // Schwetzinger Hardt forest
+    svg += `<ellipse cx="470" cy="560" rx="120" ry="62" fill="none" stroke="${INK}" stroke-width="1" stroke-dasharray="4 4"/>`;
+    for (let x = 380; x <= 560; x += 20) for (let y = 520; y <= 600; y += 18) {
+      if (((x - 470) / 118) ** 2 + ((y - 560) / 58) ** 2 <= 1) svg += tree(x, y);
+    }
+    svg += label(372, 648, 'Schwetzinger Hardt', 12);
+    // Heidelberg castle
+    svg += `<g transform="translate(184,96)" stroke="${INK}" stroke-width="1.5" fill="${PAPER}"><rect x="0" y="10" width="34" height="18"/><rect x="4" y="0" width="8" height="10"/><rect x="22" y="2" width="8" height="8"/></g>`;
+    svg += label(180, 84, 'Heidelberg Castle', 11);
+    svg += label(44, 70, 'Heidelberg', 13);
+    // Schwetzingen palace
+    svg += `<g transform="translate(296,902)" stroke="${INK}" stroke-width="1.5" fill="${PAPER}"><rect x="0" y="16" width="64" height="22"/><rect x="18" y="4" width="28" height="14"/><polygon points="18,4 32,-10 46,4"/><rect x="28" y="26" width="8" height="12" fill="${INK}"/></g>`;
+    svg += label(280, 890, 'Schwetzingen Palace', 11);
+    // Bridges, hills and other local features
+    svg += `<rect x="262" y="132" width="14" height="36" fill="${PAPER}" stroke="${INK}" stroke-width="1.5"/><line x1="269" y1="132" x2="269" y2="168" stroke="${INK}" stroke-width="1"/>`;
+    svg += label(24, 196, 'Karl-Theodor-Brücke', 10);
+    svg += `<polygon points="318,64 336,36 354,64" fill="${PAPER}" stroke="${INK}" stroke-width="1.5"/>`;
+    svg += label(298, 30, 'Königstuhl', 10);
+    svg += `<path d="M 70 860 q 10 -10 20 0 t 20 0 t 20 0 t 20 0" fill="none" stroke="${INK}" stroke-width="1.2"/>`;
+    svg += label(62, 846, 'Hardtwald Dunes', 10);
+    svg += `<ellipse cx="150" cy="1280" rx="18" ry="30" fill="${WATER}" stroke="${INK}" stroke-width="1.2"/>`;
+    svg += label(92, 1322, 'Ketscher Rheininsel', 10);
+    svg += `<g stroke="${INK}" stroke-width="1.5" fill="${PAPER}"><path d="M 224 930 A 14 14 0 0 1 252 930 Z"/><rect x="236" y="914" width="4" height="16"/></g>`;
+    svg += label(214, 956, 'Palace Mosque', 10);
+    // Region names, placed away from the stops
+    svg += label(40, 800, 'Oftersheim', 12);
+    svg += label(40, 1000, 'Schwetzingen', 12);
+    svg += label(40, 1390, 'Ketsch', 12);
+    // Compass rose
+    svg += `<circle cx="690" cy="72" r="32" fill="${PAPER}" stroke="${INK}" stroke-width="1.5"/><polygon points="690,40 697,72 690,66 683,72" fill="${INK}"/><polygon points="690,104 697,72 690,78 683,72" fill="none" stroke="${INK}" stroke-width="1.2"/><text x="686" y="32" font-size="13" font-weight="700" fill="${INK}">N</text>`;
+    // Route
+    svg += `<polyline points="${line}" fill="none" stroke="${INK}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    state.list.forEach((s, i) => {
+      const [x, y] = pts[i];
+      const done = i < state.here, here = i === state.here, sel = i === state.selected;
+      const fill = here ? '#ffd400' : (done ? INK : PAPER);
+      if (sel) svg += `<circle cx="${x}" cy="${y}" r="14" fill="none" stroke="#ffd400" stroke-width="5" data-idx="${i}" style="cursor:pointer"/>`;
+      svg += `<circle cx="${x}" cy="${y}" r="${here ? 8 : 6}" fill="${fill}" stroke="${INK}" stroke-width="2.5" data-idx="${i}" style="cursor:pointer"/>`;
+      svg += `<text x="${x + 16}" y="${y + 5}" font-size="13" font-weight="${sel || here ? 700 : 400}" fill="${INK}" stroke="${PAPER}" stroke-width="4" paint-order="stroke" data-idx="${i}" style="cursor:pointer">${s.name}${here ? ' ← you are here' : ''}</text>`;
+    });
+    svg += '</svg>';
+    document.getElementById('route-map').innerHTML = svg;
+    if (state.zoomStep > 0 && state.selected >= 0 && box) {
+      const [sx, sy] = pts[state.selected];
+      box.scrollLeft = sx * z - box.clientWidth / 2;
+      box.scrollTop = sy * z - box.clientHeight / 2;
+    }
+    document.querySelectorAll('#route-map [data-idx]').forEach(el => {
+      el.addEventListener('click', () => showInfo(parseInt(el.dataset.idx, 10)));
+    });
+    document.getElementById('gmaps').href = 'https://www.google.com/maps/dir/' + state.list.map(s => encodeURIComponent(s.name + ', Germany')).join('/');
+  }
+
+  function renderMapOld() {
+    // Rotate the screenshot layout so Heidelberg is at the top and Ketsch at the bottom.
+    const W = 760;
+    const toXY = (gx, gy) => [(gy - 560) * 2.2 + 60, (800 - gx) * 2.2 + 40];
+    const pts = state.list.map(s => GEO[s.name] ? toXY(GEO[s.name][0], GEO[s.name][1]) : [0, 0]);
+    const H = Math.max(...pts.map(p => p[1])) + 60;
+    const line = pts.map(p => p.join(',')).join(' ');
+    const box = document.querySelector('.map-scroll');
+    const fit = Math.min(((box && box.clientWidth) || 320) / W, 460 / H);
+    const z = fit * ZOOMS[state.zoomStep];
+    let svg = `<svg width="${Math.round(W * z)}" height="${Math.round(H * z)}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Approximate route map">`;
+    // Fantasy-map style décor: parchment, rivers, forests, hills, castle and compass.
+    svg += `<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>`;
+    svg += `<path d="M -10 150 C 120 175, 200 105, 310 150 S 520 215, 780 150" fill="none" stroke="#ffd400" stroke-width="16" stroke-linecap="round" opacity="0.6"/>`;
+    svg += `<path d="M 22 470 C 40 520, 28 600, 58 700" fill="none" stroke="#ffd400" stroke-width="12" stroke-linecap="round" opacity="0.5"/>`;
+    svg += `<ellipse cx="470" cy="560" rx="120" ry="62" fill="#ffd400" opacity="0.22"/>`;
+    svg += `<ellipse cx="330" cy="420" rx="70" ry="40" fill="#ffd400" opacity="0.22"/>`;
+    svg += `<text x="420" y="640" font-size="13" font-style="italic" fill="#4d6b35">Schwetzinger Hardt</text>`;
+    svg += `<polygon points="40,330 62,292 84,330" fill="#ffd400" stroke="#111" stroke-width="2"/><polygon points="78,335 102,300 126,335" fill="#ffd400" stroke="#111" stroke-width="2"/>`;
+    svg += `<text x="42" y="360" font-size="12" letter-spacing="2" fill="#111">ODENWALD</text>`;
+    svg += `<g transform="translate(300,905)"><rect x="0" y="16" width="64" height="22" fill="#fff" stroke="#111" stroke-width="2"/><rect x="18" y="4" width="28" height="14" fill="#fff" stroke="#111" stroke-width="2"/><polygon points="18,4 32,-10 46,4" fill="#ffd400" stroke="#111" stroke-width="2"/><rect x="28" y="26" width="8" height="12" fill="#111"/></g>`;
+    svg += `<text x="266" y="962" font-size="11" font-weight="700" fill="#111">SCHWETZINGEN PALACE</text>`;
+    svg += `<text x="214" y="106" font-size="10" font-weight="700" fill="#111">Heidelberg Castle</text>`;
+    svg += `<path d="M 40 880 C 80 960, 60 1100, 110 1250" fill="none" stroke="#ffd400" stroke-width="12" stroke-linecap="round" opacity="0.8"/>`;
+    [[430,520],[452,540],[472,512],[492,538],[300,400],[322,414],[346,398]].forEach(([x,y]) => {
+      svg += `<circle cx="${x}" cy="${y}" r="8" fill="#ffd400" stroke="#111" stroke-width="2"/><rect x="${x-2}" y="${y+6}" width="4" height="8" fill="#111"/>`;
+    });
+    svg += `<rect x="186" y="90" width="22" height="16" fill="#7a6a58"/><rect x="196" y="78" width="4" height="12" fill="#7a6a58"/><polygon points="186,90 197,80 208,90" fill="#5c4e40"/>`;
+    svg += `<circle cx="700" cy="60" r="30" fill="#fffaf0" stroke="#8b6b3d" stroke-width="2"/><polygon points="700,30 706,60 700,54 694,60" fill="#8b3a2b"/><polygon points="700,90 706,60 700,66 694,60" fill="#8b6b3d"/><text x="694" y="24" font-size="12" font-weight="700" fill="#5c4e40">N</text>`;
+    svg += `<text x="40" y="60" font-size="12" letter-spacing="2" style="fill:var(--muted)">HEIDELBERG</text>`;
+    svg += `<text x="560" y="${H - 300}" font-size="12" letter-spacing="2" style="fill:var(--muted)">OFTERSHEIM</text>`;
+    svg += `<text x="380" y="${H - 300}" font-size="12" letter-spacing="2" style="fill:var(--muted)">SCHWETZINGEN</text>`;
+    svg += `<text x="420" y="${H - 40}" font-size="12" letter-spacing="2" style="fill:var(--muted)">KETSCH</text>`;
+    svg += `<polyline points="${line}" fill="none" style="stroke:var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    state.list.forEach((s, i) => {
+      const [x, y] = pts[i];
+      const done = i < state.here, here = i === state.here, sel = i === state.selected;
+      const fill = here ? 'var(--accent)' : (done ? 'var(--ink)' : 'var(--paper)');
+      if (sel) {
+        svg += `<circle cx="${x}" cy="${y}" r="15" fill="#ffd400" stroke="var(--ink)" stroke-width="3" data-idx="${i}" style="cursor:pointer"/>`;
+      }
+      svg += `<circle cx="${x}" cy="${y}" r="${here ? 8 : 6}" fill="${fill}" stroke="var(--ink)" stroke-width="3" data-idx="${i}" style="cursor:pointer"/>`;
+      svg += `<text x="${x + 16}" y="${y + 5}" font-size="13" font-weight="${sel || here ? 700 : 500}" fill="var(--ink)" stroke="var(--paper)" stroke-width="4" paint-order="stroke" data-idx="${i}" style="cursor:pointer">${s.name}${here ? ' ← you are here' : ''}</text>`;
+    });
+    svg += '</svg>';
+    document.getElementById('route-map').innerHTML = svg;
+    if (state.zoomStep > 0 && state.selected >= 0 && box) {
+      const [sx, sy] = pts[state.selected];
+      box.scrollLeft = sx * z - box.clientWidth / 2;
+      box.scrollTop = sy * z - box.clientHeight / 2;
+    }
+    document.querySelectorAll('#route-map [data-idx]').forEach(el => {
+      el.addEventListener('click', () => showInfo(parseInt(el.dataset.idx, 10)));
+    });
+    document.getElementById('gmaps').href = 'https://www.google.com/maps/dir/' + state.list.map(s => encodeURIComponent(s.name + ', Germany')).join('/');
+  }
+</script>
+
+<script>
+  // Dates use German time, so the 'today' marker and the next dates are right for her.
+  const CAL = [
+    { d: '2026-12-21', t: 'event', title: "Heidelberg University: lecture-free period begins (Christmas break)" },
+    { d: '2026-12-25', t: 'holiday', title: 'Christmas Day' },
+    { d: '2026-12-26', t: 'holiday', title: 'Second Day of Christmas' },
+    { d: '2026-12-31', t: 'event', title: "New Year's Eve" },
+    { d: '2027-01-01', t: 'holiday', title: "New Year's Day" },
+    { d: '2027-01-06', t: 'holiday', title: 'Epiphany (holiday in Baden-Württemberg)' },
+    { d: '2027-01-06', t: 'event', title: "Heidelberg University: lecture-free period ends" },
+    { d: '2027-02-06', t: 'event', title: 'Deep Purple, Festhalle Frankfurt' },
+    { d: '2027-02-06', t: 'event', title: "Heidelberg University: winter semester lectures end" },
+    { d: '2027-02-08', t: 'event', title: 'Deep Purple, Uber Arena Berlin' },
+    { d: '2027-02-09', t: 'event', title: 'Deep Purple, Sporthalle Hamburg' },
+    { d: '2027-02-12', t: 'event', title: 'Deep Purple, Westfalenhalle Dortmund' },
+    { d: '2027-02-18', t: 'event', title: 'Deep Purple, Arena Nuremberg' },
+    { d: '2027-02-23', t: 'event', title: 'James Blunt, Airplane Mode Tour, Nuremberg' },
+    { d: '2027-03-21', t: 'event', title: 'James Blunt, Hanns-Martin-Schleyer-Halle Stuttgart' },
+    { d: '2027-03-24', t: 'event', title: 'James Blunt, Airplane Mode Tour, Mannheim (final show)' },
+    { d: '2027-03-26', t: 'holiday', title: 'Good Friday' },
+    { d: '2027-03-29', t: 'holiday', title: 'Easter Monday' },
+    { d: '2027-04-12', t: 'event', title: "Heidelberg University: summer semester lectures start" },
+    { d: '2027-05-01', t: 'holiday', title: 'Labour Day' },
+    { d: '2027-05-06', t: 'holiday', title: 'Ascension Day' },
+    { d: '2027-05-08', t: 'event', title: 'Spargelsamstag, Schwetzingen (estimated date, to confirm)' },
+    { d: '2027-05-17', t: 'holiday', title: 'Whit Monday' },
+    { d: '2027-05-27', t: 'holiday', title: 'Corpus Christi (holiday in Baden-Württemberg)' },
+    { d: '2027-06-18', t: 'event', title: 'Deep Purple, QI Arena Leipzig' },
+    { d: '2027-07-24', t: 'event', title: "Heidelberg University: summer semester lectures end" },
+    { d: '2027-10-03', t: 'holiday', title: 'German Unity Day (falls on a Sunday in 2027)' },
+    { d: '2027-11-01', t: 'holiday', title: "All Saints' Day (holiday in Baden-Württemberg)" },
+    { d: '2027-12-25', t: 'holiday', title: 'Christmas Day' },
+    { d: '2027-12-26', t: 'holiday', title: 'Second Day of Christmas' }
+  ];
+  // Every Sunday: most shops are closed across Germany.
+  (function addSundays() {
+    const d = new Date('2026-12-01T00:00:00Z'), end = new Date('2027-12-31T00:00:00Z');
+    while (d <= end) {
+      if (d.getUTCDay() === 0) CAL.push({ d: d.toISOString().slice(0, 10), t: 'closure', title: 'Sunday: most shops closed' });
+      d.setUTCDate(d.getUTCDate() + 1);
+    }
+  })();
+
+  function berlinToday() {
+    const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const g = t => p.find(x => x.type === t).value;
+    return `${g('year')}-${g('month')}-${g('day')}`;
+  }
+  const fmt = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+  function renderCalendar() {
+    const today = berlinToday();
+    const [ty, tm] = today.split('-').map(Number);
+    const first = new Date(Date.UTC(ty, tm - 1, 1));
+    const daysInMonth = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
+    const offset = (first.getUTCDay() + 6) % 7;
+    const byDate = {};
+    CAL.forEach(e => { (byDate[e.d] = byDate[e.d] || []).push(e); });
+    const iso = day => `${ty}-${String(tm).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const monthName = first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    let grid = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(w => `<div class="cal-wd">${w}</div>`).join('');
+    for (let i = 0; i < offset; i++) grid += '<div></div>';
+    for (let d = 1; d <= daysInMonth; d++) {
+      const types = (byDate[iso(d)] || []).map(x => x.t);
+      const cls = types.includes('holiday') ? 'hol' : types.includes('event') ? 'evt' : types.includes('closure') ? 'clo' : '';
+      grid += `<div class="cal-day ${cls}${iso(d) === today ? ' today' : ''}">${d}</div>`;
+    }
+    // Items on the same day count as one date.
+    const dates = Object.keys(byDate).filter(d => d >= today).sort();
+    const red = dates.find(d => byDate[d].some(x => x.t === 'holiday'));
+    const next = red ? dates.filter(d => d > red).slice(0, 2) : dates.slice(0, 2);
+    const card = (d, isRed) => `<div class="cal-card${isRed ? ' hol-card' : ''}"><span class="cal-date">${fmt(d)}</span>${byDate[d].map(x => `<div>${x.title}</div>`).join('')}</div>`;
+    let html = `<p class="cal-today">Today: ${fmt(today)}</p>`;
+    html += `<p class="cal-heading">${monthName}</p><div class="cal-grid">${grid}</div>`;
+    if (red) html += `<p class="cal-heading">Next public holiday</p>${card(red, true)}`;
+    if (next.length) html += `<p class="cal-heading">Then coming up</p>${next.map(d => card(d, false)).join('')}`;
+    document.getElementById('cal-root').innerHTML = html;
+  }
+  // Language strings, greetings and German titles.
+  const T = {
+    en: { today: 'Today', holiday: 'Next public holiday', then: 'Then coming up', open: 'Open my route', kicker: 'Heidelberg & Schwetzingen', wd: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'], toggle: 'DE', loc: 'en-GB', disc: 'Dates, public holidays and events were checked on 11 December 2026. Information can change, so please check current details with official sources before relying on them: for public holidays, the Baden-Württemberg state government; for events, the organisers.' },
+    de: { today: 'Heute', holiday: 'Nächster Feiertag', then: 'Danach', open: 'Meine Route öffnen', kicker: 'Heidelberg & Schwetzingen', wd: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'], toggle: 'EN', loc: 'de-DE', disc: 'Termine, Feiertage und Veranstaltungen wurden am 11. Dezember 2026 geprüft. Angaben können sich ändern. Bitte prüfe aktuelle Informationen bei offiziellen Stellen: bei Feiertagen bei der Landesregierung Baden-Württemberg, bei Veranstaltungen bei den Veranstaltern.' }
+  };
+  // Five greeting templates, with a morning, afternoon or evening opening chosen by Berlin time.
+  const GREET = {
+    en: { morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening', templates: ['{g}. Here is what is coming up.', '{g}! Let\'s see what is around the corner.', '{g}. Your local calendar is ready.', '{g}! Here is your next date.', '{g}. Let\'s plan the next few weeks.'] },
+    de: { morning: 'Guten Morgen', afternoon: 'Guten Tag', evening: 'Guten Abend', templates: ['{g}. Hier ist, was ansteht.', '{g}! Schauen wir, was bald kommt.', '{g}. Dein Kalender ist bereit.', '{g}! Hier ist dein nächster Termin.', '{g}. Planen wir die nächsten Wochen.'] }
+  };
+  const TITLE_DE = {
+    "Heidelberg University: lecture-free period begins (Christmas break)": "Universität Heidelberg: vorlesungsfreie Zeit beginnt (Weihnachtspause)",
+    "Heidelberg University: lecture-free period ends": "Universität Heidelberg: vorlesungsfreie Zeit endet",
+    "Heidelberg University: winter semester lectures end": "Universität Heidelberg: Vorlesungen im Wintersemester enden",
+    "Heidelberg University: summer semester lectures start": "Universität Heidelberg: Vorlesungen im Sommersemester beginnen",
+    "Heidelberg University: summer semester lectures end": "Universität Heidelberg: Vorlesungen im Sommersemester enden",
+    'Christmas Day': '1. Weihnachtstag',
+    'Second Day of Christmas': '2. Weihnachtstag',
+    "New Year's Eve": 'Silvester',
+    "New Year's Day": 'Neujahr',
+    'Epiphany (holiday in Baden-Württemberg)': 'Heilige Drei Könige (Feiertag in Baden-Württemberg)',
+    'Good Friday': 'Karfreitag',
+    'Easter Monday': 'Ostermontag',
+    'Labour Day': 'Tag der Arbeit',
+    'Ascension Day': 'Christi Himmelfahrt',
+    'Whit Monday': 'Pfingstmontag',
+    'Corpus Christi (holiday in Baden-Württemberg)': 'Fronleichnam (Feiertag in Baden-Württemberg)',
+    "All Saints' Day (holiday in Baden-Württemberg)": 'Allerheiligen (Feiertag in Baden-Württemberg)',
+    'German Unity Day (falls on a Sunday in 2027)': 'Tag der Deutschen Einheit (2027 ein Sonntag)',
+    'Sunday: most shops closed': 'Sonntag: die meisten Geschäfte geschlossen',
+    'Spargelsamstag, Schwetzingen (estimated date, to confirm)': 'Spargelsamstag, Schwetzingen (geschätzt, bitte prüfen)'
+  };
+  let lang = 'en';
+  const greetIdx = Math.floor(Math.random() * 5);
+  function berlinHour() {
+    return parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', hour12: false }).format(new Date()), 10) % 24;
+  }
+  function greeting() {
+    const h = berlinHour();
+    const key = h >= 5 && h < 12 ? 'morning' : (h >= 12 && h < 18 ? 'afternoon' : 'evening');
+    return GREET[lang][key];
+  }
+
+  function renderCal2() {
+    const L = T[lang], today = berlinToday();
+    const [ty, tm] = today.split('-').map(Number);
+    const first = new Date(Date.UTC(ty, tm - 1, 1));
+    const daysInMonth = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
+    const offset = (first.getUTCDay() + 6) % 7;
+    const byDate = {};
+    CAL.forEach(e => { (byDate[e.d] = byDate[e.d] || []).push(e); });
+    const iso = day => `${ty}-${String(tm).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const monthName = first.toLocaleDateString(L.loc, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const fmtL = d => new Date(d + 'T00:00:00Z').toLocaleDateString(L.loc, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const name = x => (lang === 'de' && TITLE_DE[x.title]) || x.title;
+    let grid = L.wd.map(w => `<div class="cal-wd">${w}</div>`).join('');
+    for (let i = 0; i < offset; i++) grid += '<div></div>';
+    for (let d = 1; d <= daysInMonth; d++) {
+      const types = (byDate[iso(d)] || []).map(x => x.t);
+      const cls = types.includes('holiday') ? 'hol' : types.includes('event') ? 'evt' : types.includes('closure') ? 'clo' : '';
+      grid += `<div class="cal-day ${cls}${iso(d) === today ? ' today' : ''}">${d}</div>`;
+    }
+    const dates = Object.keys(byDate).filter(d => d >= today).sort();
+    const red = dates.find(d => byDate[d].some(x => x.t === 'holiday'));
+    const next = red ? dates.filter(d => d > red).slice(0, 2) : dates.slice(0, 2);
+    const card = (d, isRed) => `<div class="cal-card${isRed ? ' hol-card' : ''}"><span class="cal-date">${fmtL(d)}</span>${byDate[d].map(x => `<div>${name(x)}</div>`).join('')}</div>`;
+    let html = `<p class="cal-today">${L.today}: ${fmtL(today)}</p>`;
+    html += `<p class="cal-heading">${monthName}</p><div class="cal-grid">${grid}</div>`;
+    if (red) html += `<p class="cal-heading">${L.holiday}</p>${card(red, true)}`;
+    if (next.length) html += `<p class="cal-heading">${L.then}</p>${next.map(d => card(d, false)).join('')}`;
+    document.getElementById('cal-root').innerHTML = html;
+  }
+
+  // Short lines for the time of day, five per part of the day, one picked at random on each opening.
+  const SUB = {
+    en: {
+      morning: ["Here's to a bright start.", "Coffee first, then the world.", "A fresh day begins now.", "Let's make today count.", "Rise and shine, good things ahead."],
+      afternoon: ["Hope your afternoon is going well.", "Halfway through, you're doing great.", "Time for a little break.", "Keep the momentum going.", "Afternoon energy, let's go."],
+      evening: ["Time to wind down.", "Put your feet up tonight.", "Slow down and breathe easy.", "The day's work is done.", "Relax, you've earned it."]
+    },
+    de: {
+      morning: ["Auf einen guten Start.", "Der Tag beginnt frisch.", "Frisch in den Tag.", "Lass uns den Tag nutzen.", "Ein neuer Tag wartet."],
+      afternoon: ["Schönen Nachmittag noch.", "Halbzeit, du machst das gut.", "Zeit für eine kleine Pause.", "Bleib dran, du schaffst das.", "Der Nachmittag läuft gut."],
+      evening: ["Zeit zum Abschalten.", "Mach es dir heute gemütlich.", "Atme durch, du hast es geschafft.", "Der Tag ist geschafft.", "Du hast dir die Ruhe verdient."]
+    }
+  };
+  const subIdx = Math.floor(Math.random() * 5);
+  function timeKeyNow() {
+    const h = berlinHour();
+    return h >= 5 && h < 12 ? 'morning' : (h >= 12 && h < 18 ? 'afternoon' : 'evening');
+  }
+
+  function applyLang() {
+    const L = T[lang];
+    document.getElementById('greet-sub').textContent = SUB[lang][timeKeyNow()][subIdx];
+    document.getElementById('greet').textContent = greeting();
+    document.querySelector('#s-cal .kicker').textContent = L.kicker;
+    document.getElementById('open-route').textContent = L.open;
+    document.getElementById('disc').textContent = L.disc;
+    document.getElementById('lang-toggle').textContent = L.toggle;
+    renderCal2();
+  }
+  document.getElementById('lang-toggle').addEventListener('click', () => {
+    lang = lang === 'en' ? 'de' : 'en';
+    applyLang();
+  });
+  applyLang();
+
+  // ---------- Birthday celebration: 12 December, Berlin time ----------
+  function isBirthdayToday() {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Berlin', month: 'numeric', day: 'numeric' }).formatToParts(new Date());
+    const m = parts.find(p => p.type === 'month').value, d = parts.find(p => p.type === 'day').value;
+    return m === '12' && d === '12';
+  }
+  function startBirthdayFx() {
+    const banner = document.createElement('div');
+    banner.className = 'bday-banner';
+    banner.textContent = 'Happy birthday, Fancy!';
+    const cal = document.getElementById('s-cal');
+    if (cal) cal.prepend(banner);
+
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const cv = document.createElement('canvas');
+    cv.id = 'bday-fx';
+    document.body.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    const COLORS = ['#ffd400', '#111111', '#ff5c8a', '#3ddc97', '#5ab0ff', '#ff8a3d'];
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const parts = [];
+    const piece = (x, y, vx, vy, burst) => ({
+      x, y, vx, vy, burst, life: 0, max: burst ? 170 + Math.random() * 60 : Infinity,
+      rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.25,
+      w: 6 + Math.random() * 6, h: 4 + Math.random() * 6,
+      c: COLORS[(Math.random() * COLORS.length) | 0], dot: Math.random() < 0.25
+    });
+    // A burst of pieces from one point, like a big like-reaction.
+    const burst = (x, y, n) => {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, sp = 4 + Math.random() * 10;
+        parts.push(piece(x, y, Math.cos(a) * sp, Math.sin(a) * sp - 5, true));
+      }
+    };
+    // Light confetti drifting down from the top.
+    const drift = () => {
+      parts.push(piece(Math.random() * innerWidth, -10, (Math.random() - 0.5) * 0.8, 0.8 + Math.random() * 1.4, false));
+    };
+
+    const tick = () => {
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i];
+        p.life++;
+        if (p.burst) { p.vy += 0.2; p.vx *= 0.985; p.vy *= 0.985; }
+        p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+        if (p.life > p.max || p.y > innerHeight + 20) { parts.splice(i, 1); continue; }
+        ctx.save();
+        ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.c;
+        if (p.dot) { ctx.beginPath(); ctx.arc(0, 0, p.w / 2.4, 0, 6.283); ctx.fill(); }
+        else ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      }
+      if (!reduce && parts.length < 70 && Math.random() < 0.12) drift();
+      requestAnimationFrame(tick);
+    };
+
+    if (!reduce) {
+      burst(innerWidth * 0.5, innerHeight * 0.45, 140);
+      setTimeout(() => burst(innerWidth * 0.2, innerHeight * 0.8, 60), 400);
+      setTimeout(() => burst(innerWidth * 0.8, innerHeight * 0.8, 60), 700);
+      // A small burst wherever she taps, like the reactions on Instagram.
+      document.addEventListener('pointerdown', e => burst(e.clientX, e.clientY, 30));
+    }
+    requestAnimationFrame(tick);
+  }
+  if (isBirthdayToday()) startBirthdayFx();
+  // ---------- Work mode: pathways with steps, deadlines, costs and sources ----------
+  const WORK = [
+    {
+      id: 'phd', title: 'Do a PhD in Germany', tag: 'Academic',
+      blurb: 'Doctoral study at Heidelberg: find a supervisor, get admitted, then get the right residence permit.',
+      steps: [
+        { t: 'Find a supervisor', when: 'First step, and it takes time', cost: 'None', note: 'Search faculty and institute websites for a professor whose research fits yours, then contact them. The Graduate Academy cannot contact supervisors for you.' },
+        { t: 'Sign a doctoral agreement with your supervisor', when: 'Before applying for admission', cost: 'None stated', note: 'It sets the project length, reporting, resources and any extra qualifications.' },
+        { t: 'Register in heiDOCS', when: 'As early as possible', cost: 'None stated', note: 'This is your online doctoral file.' },
+        { t: 'Apply for admission to your faculty', when: 'Deadlines and fees are set by each of the 13 faculties, so check with the faculty doctoral office', cost: 'Not confirmed here', note: 'Usual documents: proof of your degrees, an exposé (research outline), and a letter from your supervisor. Check each faculty checklist.' },
+        { t: 'Enrol at the university', when: 'Right after admission, and stay enrolled until your defence', cost: 'Semester contribution (amount not confirmed here). The €1,500 tuition does not apply, as Heidelberg applies it to Bachelor and consecutive Master programmes only.', note: 'Enrolment is compulsory in Baden-Württemberg.' },
+        { t: 'Get an entrance visa, if you need one', when: 'Before travel', cost: '€75 national visa fee', note: 'Most non-EU applicants need one. Australia, Israel, Japan, Canada, New Zealand, South Korea, the UK and the US do not. Apply through digital.diplo.de.' },
+        { t: 'Register your address within one week of arriving', when: 'Within one week of arriving', cost: 'Free', note: 'At the Bürgeramt for your district. Bring your passport, the registration form, a landlord confirmation, and possibly proof of enrolment or funding.' },
+        { t: 'Apply for the residence permit', when: 'In writing, at the Ausländerbehörde, before the entrance visa expires (usually within three months of arriving)', cost: '€100 for one year, €110 for longer. The source is dated 2017, so confirm these first.', note: 'Usually §16b (you hold a student-assistant contract, a scholarship or private funding, and are already admitted). A research-assistant contract of 50% or more uses §18d instead.' }
+      ],
+      sources: [
+        ['Heidelberg: formal steps for beginning your doctorate', 'https://www.uni-heidelberg.de/en/doctoral-candidates/doctoral-training-in-heidelberg/formal-steps-for-beginning-your-doctorate'],
+        ['Heidelberg: entering and living in Germany (doctoral candidates)', 'https://www.uni-heidelberg.de/en/doctoral-candidates/doctoral-training-in-heidelberg/regulations-for-entering-and-living-in-germany'],
+        ['Heidelberg: tuition fees for international students', 'https://www.uni-heidelberg.de/en/study/management-of-studies/semester-fees/tuition-fees-for-international-students'],
+        ['Consular Services Portal (apply online)', 'https://digital.diplo.de']
+      ]
+    },
+    {
+      id: 'jobs', title: 'Jobs after your studies', tag: 'Career',
+      blurb: 'Two routes into work in Germany once her studies end: a job offer (Blue Card), or a permit to look for work (Opportunity Card).',
+      steps: [
+        { t: 'Choose your route', when: 'Decide before the studies end', cost: 'None', note: 'Blue Card: you already have a job offer. Opportunity Card: you look for work while you stay in Germany.' },
+        { t: 'Blue Card: qualification and job offer', when: 'Before applying for the visa', cost: 'Qualification recognition: varies (not confirmed here)', note: 'Your qualification must be recognised, and the job must match it. You need a contract of at least six months. Minimum gross salary for 2026: €50,700 a year, or €45,934.20 for shortage occupations or graduates within three years of graduating.' },
+        { t: 'Opportunity Card: eligibility and funds', when: 'When you apply', cost: '€1,091 net a month in a blocked account (2026 figure), or a declaration of commitment', note: 'Either a recognised qualification, or at least 6 points on the points system. Points cover language, age, work experience and more.' },
+        { t: 'Apply online for the visa and pay the fee', when: 'Before travel. Waiting times vary by embassy, so apply early.', cost: '€75 national visa fee', note: 'Apply through the Consular Services Portal at digital.diplo.de. Bring the originals of your documents, and show valid health insurance.' },
+        { t: 'Register your address and apply for the residence permit', when: 'Address within one week of arriving. Residence permit before the entrance visa expires.', cost: 'Address registration: free. Residence permit: €100 for one year, €110 for longer (the source is dated 2017, so confirm first).', note: 'The Opportunity Card lasts up to one year and can be extended to two once you have a job offer.' }
+      ],
+      sources: [
+        ['Make it in Germany: EU Blue Card', 'https://www.make-it-in-germany.com/pdf-blue-card-eu'],
+        ['Make it in Germany: Opportunity Card for job seekers', 'https://www.make-it-in-germany.com/en/visa-recognition/opportunity-card/job-search'],
+        ['Consular Services Portal (apply online)', 'https://digital.diplo.de']
+      ]
+    },
+    {
+      id: 'deep', title: 'Jobs for publishing and social media experience', tag: 'Career deep dive',
+      blurb: 'Roles that fit book research, author work and social media campaigns. Employment only, not freelance.',
+      steps: [
+        { t: 'Publishing editor (Lektorat)', when: 'Entry is usually straight after university, through a trainee post (Volontariat), or after publishing internships', cost: 'Salary not stated in the source', note: 'The work: assessing manuscripts, editing them, developing book projects with authors, finding authors, and looking after them. Her book research and author work match this closely. Publishers post these roles on their own sites.' },
+        { t: 'Publishing operations at an academic publisher in Heidelberg', when: 'Roles are posted on the employer site. One current listing closes in June 2026, so check the newest postings.', cost: 'Salary not stated in the listing', note: 'Springer Nature in Heidelberg posted a publishing assistant job with fixed-term contracts. It required excellent German and English. Journal administration, author enquiries and campaign coordination fit her experience.' },
+        { t: 'Social media manager', when: 'Roles are posted through agencies, companies and job sites', cost: 'Entry: about €2,500–3,200 gross a month. With experience: about €3,500–5,000. (Source does not give a date, so check current pay.)', note: 'Planning content, running campaigns, community management and reporting. Agencies (digital and advertising) hire for client campaigns, which matches her client work. Certificates such as Online Marketing Manager (IHK) or Meta Blueprint help.' },
+        { t: 'Check the language your target jobs need', when: 'Before choosing roles', cost: 'None', note: 'The Springer listing needed both German and English. The social media source does not state a language requirement, but client-facing German-market roles usually need German (not verified here).' }
+      ],
+      sources: [
+        ['Universität Bamberg: publishing editor (Verlagslektor/in)', 'https://www.uni-bamberg.de/germ-litvermitt/bamberger-verzeichnis-germanistischer-berufe/verlag-lektor'],
+        ['Springer Nature publishing assistant listing, Heidelberg', 'https://www.womentech.net/en-ie/job/springer-nature-group/heidelberg/publishing-assistant-mfd'],
+        ['IQB: what a social media manager does', 'https://iqb.de/karrieremagazin/geisteswissenschaften/was-macht-ein-social-media-manager/']
+      ]
+    }
+  ];
+
+  function renderWork(id) {
+    const list = document.getElementById('work-list'), det = document.getElementById('work-detail');
+    const cur = WORK.find(w => w.id === id) || WORK[0];
+    list.innerHTML = WORK.map(w => `<button class="work-card${w.id === cur.id ? ' on' : ''}" onclick="renderWork('${w.id}')"><span class="work-tag">${w.tag}</span><strong>${w.title}</strong><span>${w.blurb}</span></button>`).join('');
+    det.innerHTML = `<div class="work-detail">
+      <h3>${cur.title}</h3>
+      ${cur.steps.map((s, i) => `<div class="work-step"><div class="work-num">${i + 1}</div><div>
+        <strong>${s.t}</strong>
+        <div class="work-meta"><span>When:</span> ${s.when}</div>
+        <div class="work-meta"><span>Cost:</span> ${s.cost}</div>
+        ${s.note ? `<div class="work-note">${s.note}</div>` : ''}
+      </div></div>`).join('')}
+      <div class="work-sources"><strong>Sources</strong>${cur.sources.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
+      <p class="work-disclaimer">Checked against official German sources on 10 December 2026. This is general information, not legal advice. Rules change, so check the linked pages before you apply.</p>
+    </div>`;
+  }
+
+</script>
+</body>
+</html>
